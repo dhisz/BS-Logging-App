@@ -69,8 +69,44 @@
         <button id="btn-back" class="btn-back" type="button" aria-label="Back to main screen">&#8249; Back</button>
         <h2 id="hist-title" class="brand" tabindex="-1">History</h2>
       </header>
-      <p class="placeholder">The chart, stats and 30 / 60 / 90-day views arrive in phase 2.
-        For now, here are your most recent readings:</p>
+      <div class="seg" role="tablist" aria-label="Time range">
+        <button class="seg-btn" type="button" role="tab" data-range="5" aria-selected="true">Last 5</button>
+        <button class="seg-btn" type="button" role="tab" data-range="30" aria-selected="false">30 days</button>
+        <button class="seg-btn" type="button" role="tab" data-range="60" aria-selected="false">60 days</button>
+        <button class="seg-btn" type="button" role="tab" data-range="90" aria-selected="false">90 days</button>
+      </div>
+
+      <p id="range-caption" class="range-caption"></p>
+
+      <!-- Range view only (30/60/90) -->
+      <div id="range-view" hidden>
+        <div class="stats" id="stats">
+          <div class="stat"><span class="stat-label">Readings</span><span class="stat-val" id="st-count">–</span></div>
+          <div class="stat"><span class="stat-label">Average</span><span class="stat-val" id="st-avg">–</span></div>
+          <div class="stat"><span class="stat-label">Lowest</span><span class="stat-val" id="st-min">–</span><span class="stat-sub" id="st-min-d"></span></div>
+          <div class="stat"><span class="stat-label">Highest</span><span class="stat-val" id="st-max">–</span><span class="stat-sub" id="st-max-d"></span></div>
+          <div class="stat"><span class="stat-label">Spread (SD)</span><span class="stat-val" id="st-sd">–</span></div>
+          <div class="stat"><span class="stat-label">In range</span><span class="stat-val" id="st-tir">–</span><span class="stat-sub">70–180</span></div>
+        </div>
+        <p class="units-note">Values in mg/dL</p>
+
+        <figure class="chart-card">
+          <figcaption class="chart-title">Readings over time</figcaption>
+          <div id="chart" class="chart" role="img" aria-label="Line chart of readings over time"></div>
+          <div class="legend">
+            <span><i class="sw sw-band"></i>Target 70–180</span>
+            <span><i class="sw sw-in"></i>In range</span>
+            <span><i class="sw sw-out"></i>Outside range</span>
+          </div>
+        </figure>
+
+        <div class="export-row">
+          <button id="btn-csv" class="btn btn-secondary" type="button">Export CSV</button>
+          <button id="btn-pdf" class="btn btn-secondary" type="button">Export PDF</button>
+        </div>
+      </div>
+
+      <h3 id="list-title" class="list-title">Readings</h3>
       <ol id="recent-list" class="recent"></ol>
     </section>
 
@@ -78,6 +114,9 @@
   </main>
 
   <script src="db.js"></script>
+  <script src="history.js"></script>
+  <script src="export.js"></script>
   <script src="app.js"></script>
+  <script src="jspdf.umd.min.js" defer></script>
 </body>
 </html>

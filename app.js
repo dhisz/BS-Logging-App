@@ -104,33 +104,118 @@
     show('main');
   });
 
-  // ---------- History (phase 1 placeholder: last 5) ----------
-  $('btn-history').addEventListener('click', async () => {
+  // ---------- History ----------
+  const H = window.SugarHistory;
+  let range = 5;            // 5 = "last 5 readings"; 30/60/90 = days
+  let rangeReadings = [];   // oldest first, for the current 30/60/90 view
+  let rangeStats = null;
+  let chartTimer;
+
+  function renderList(items) {   // items newest first
     const list = $('recent-list');
     list.innerHTML = '';
-    const recent = await SugarDB.latest(5);
-    if (!recent.length) {
+    if (!items.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'No readings yet';
+      li.textContent = range === 5 ? 'No readings yet. Log one from the main screen.' : 'No readings in the last ' + range + ' days';
       list.appendChild(li);
+      return;
     }
-    recent.forEach(r => {
+    items.forEach(r => {
       const d = new Date(r.id);
+      const out = r.value < H.TARGET_LO || r.value > H.TARGET_HI;
       const li = document.createElement('li');
       const val = document.createElement('span');
-      val.className = 'val';
-      val.innerHTML = r.value + ' <small>mg/dL</small>';
+      val.className = 'val' + (out ? ' out' : '');
+      val.textContent = r.value + ' ';
+      const unit = document.createElement('small');
+      unit.textContent = 'mg/dL';
+      val.appendChild(unit);
       const when = document.createElement('span');
       when.className = 'when';
       when.textContent = fmtShort.format(d) + ' · ' + fmtTime.format(d);
       li.append(val, when);
       list.appendChild(li);
     });
+  }
+
+  function setText(id, t) { $(id).textContent = t; }
+
+  function renderStats(st) {
+    setText('st-count', st.n);
+    setText('st-avg', st.n ? Math.round(st.mean) : '–');
+    setText('st-min', st.n ? st.min.value : '–');
+    setText('st-max', st.n ? st.max.value : '–');
+    setText('st-min-d', st.n ? fmtShort.format(new Date(st.min.id)) : '');
+    setText('st-max-d', st.n ? fmtShort.format(new Date(st.max.id)) : '');
+    setText('st-sd', st.sd == null ? '–' : Math.round(st.sd));
+    setText('st-tir', st.n ? Math.round(st.pctInRange) + '%' : '–');
+  }
+
+  function drawChart() {
+    if (range === 5 || screens.history.hidden) return;
+    H.draw($('chart'), rangeReadings, range);
+  }
+
+  async function renderHistory() {
+    document.querySelectorAll('.seg-btn').forEach(b => {
+      b.setAttribute('aria-selected', String(Number(b.dataset.range) === range));
+    });
+    const all = await SugarDB.all();
+    if (range === 5) {
+      $('range-view').hidden = true;
+      $('range-caption').textContent = all.length ? 'Your most recent readings' : '';
+      $('list-title').textContent = 'Last 5 readings';
+      renderList(all.slice(-5).reverse());
+      return;
+    }
+    rangeReadings = H.inLastDays(all, range);
+    rangeStats = H.stats(rangeReadings);
+    const start = new Date(Date.now() - range * 86400000);
+    $('range-caption').textContent = fmtShort.format(start) + ' to today';
+    $('range-view').hidden = false;
+    $('list-title').textContent = 'All readings, newest first';
+    renderStats(rangeStats);
+    renderList(rangeReadings.slice().reverse());
+    drawChart();
+  }
+
+  document.querySelectorAll('.seg-btn').forEach(b => {
+    b.addEventListener('click', () => { range = Number(b.dataset.range); renderHistory(); });
+  });
+
+  $('btn-history').addEventListener('click', async () => {
     show('history');
+    await renderHistory();
   });
 
   $('btn-back').addEventListener('click', () => show('main'));
+
+  window.addEventListener('resize', () => { clearTimeout(chartTimer); chartTimer = setTimeout(drawChart, 150); });
+
+  // ---------- Export ----------
+  // Files are built synchronously inside the tap so the phone's share menu is allowed to open.
+  async function doExport(kind, btn) {
+    if (!rangeReadings.length) { toast('No readings in this range to export'); return; }
+    let f;
+    try {
+      f = kind === 'csv'
+        ? SugarExport.buildCSV(rangeReadings, range)
+        : SugarExport.buildPDF(rangeReadings, range, rangeStats);
+    } catch (e) {
+      toast(kind === 'pdf' ? 'PDF tool is still loading, try again in a moment' : 'Could not build the file');
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const how = await SugarExport.deliver(f);
+      if (how === 'downloaded') toast((kind === 'pdf' ? 'PDF' : 'CSV') + ' saved to your downloads');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  $('btn-csv').addEventListener('click', e => doExport('csv', e.currentTarget));
+  $('btn-pdf').addEventListener('click', e => doExport('pdf', e.currentTarget));
 
   // ---------- Misc ----------
   async function updateCount() {
