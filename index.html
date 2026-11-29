@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sugar Log</title>
+  <meta name="description" content="A free, private blood sugar logbook.">
+  <meta name="theme-color" content="#0f766e">
+  <!-- iPhone home-screen support -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Sugar Log">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+
+    <!-- Screen 1: Main -->
+    <section id="screen-main" class="screen active" aria-labelledby="main-title">
+      <header class="top">
+        <h1 id="main-title" class="brand">Sugar Log</h1>
+      </header>
+
+      <div class="clock" aria-live="off">
+        <div id="clock-date" class="clock-date">&nbsp;</div>
+        <div id="clock-time" class="clock-time">&nbsp;</div>
+      </div>
+
+      <form id="log-form" class="entry" novalidate autocomplete="off">
+        <label for="reading" class="entry-label">Blood sugar reading</label>
+        <div class="entry-row">
+          <input id="reading" name="reading" type="text"
+                 inputmode="numeric" pattern="[1-9][0-9]{1,2}" maxlength="3"
+                 enterkeyhint="done" placeholder="000"
+                 aria-describedby="reading-help">
+          <span class="unit">mg/dL</span>
+        </div>
+        <p id="reading-help" class="help">Enter 2 or 3 digits, e.g. 98 or 145</p>
+
+        <button id="btn-log" class="btn btn-primary" type="submit" disabled>Log</button>
+      </form>
+
+      <button id="btn-history" class="btn btn-secondary" type="button">History</button>
+
+      <p id="saved-count" class="footnote"></p>
+    </section>
+
+    <!-- Screen 2: Log Completed -->
+    <section id="screen-done" class="screen" aria-labelledby="done-title" hidden>
+      <div class="done-wrap">
+        <div class="check" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="44" height="44"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h2 id="done-title" class="done-title" tabindex="-1">Log completed</h2>
+        <div class="done-value"><span id="done-number">--</span> <span class="unit">mg/dL</span></div>
+        <div id="done-when" class="done-when"></div>
+      </div>
+      <button id="btn-undo" class="btn btn-link" type="button">Undo this entry</button>
+      <button id="btn-done" class="btn btn-primary" type="button">Done</button>
+    </section>
+
+    <!-- Screen 3: History (placeholder until phase 2) -->
+    <section id="screen-history" class="screen" aria-labelledby="hist-title" hidden>
+      <header class="top">
+        <button id="btn-back" class="btn-back" type="button" aria-label="Back to main screen">&#8249; Back</button>
+        <h2 id="hist-title" class="brand" tabindex="-1">History</h2>
+      </header>
+      <p class="placeholder">The chart, stats and 30 / 60 / 90-day views arrive in phase 2.
+        For now, here are your most recent readings:</p>
+      <ol id="recent-list" class="recent"></ol>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
