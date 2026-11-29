@@ -1,6 +1,6 @@
 /* service-worker.js — lets the app open with no internet connection.
    Bump VERSION whenever you upload changed files so phones pick up the update. */
-const VERSION = 'sugar-log-v1';
+const VERSION = 'sugar-log-v2';
 const FILES = [
   './',
   './index.html',
@@ -8,9 +8,9 @@ const FILES = [
   './db.js',
   './app.js',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png'
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
