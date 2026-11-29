@@ -206,6 +206,34 @@ body {
 .recent .val { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .recent .val small { font-size: 14px; color: var(--muted); font-weight: 600; }
 .recent .val.out { color: var(--danger); }
+.recent li { gap: 8px; padding-right: 6px; }
+.recent .when { margin-left: auto; }
+.row-del {
+  appearance: none; border: none; background: none; color: var(--muted);
+  width: 44px; height: 44px; margin: -10px 0; border-radius: 10px;
+  display: grid; place-items: center; cursor: pointer; flex: none;
+}
+.row-del:hover, .row-del:focus-visible { color: var(--danger); background: var(--bg); }
+.row-del:focus-visible { outline: 3px solid var(--danger); outline-offset: -3px; }
+
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger-link { color: var(--danger); margin-top: 8px; }
+
+/* Confirm box */
+.confirm-backdrop {
+  position: fixed; inset: 0; z-index: 10;
+  background: rgba(0, 0, 0, .45);
+  display: grid; place-items: end center;
+  padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px);
+}
+.confirm-backdrop[hidden] { display: none; }
+.confirm-box {
+  width: 100%; max-width: 448px; background: var(--card); color: var(--ink);
+  border-radius: 20px; padding: 22px 20px 18px; box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+.confirm-title { margin: 0 0 6px; font-size: 21px; }
+.confirm-body { margin: 0 0 18px; color: var(--muted); font-size: 16px; }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .recent .when { color: var(--muted); font-size: 15px; text-align: right; }
 .recent .empty { justify-content: center; color: var(--muted); }
 

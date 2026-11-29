@@ -108,7 +108,21 @@
 
       <h3 id="list-title" class="list-title">Readings</h3>
       <ol id="recent-list" class="recent"></ol>
+
+      <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all readings</button>
     </section>
+
+    <!-- Confirm box (used for deleting) -->
+    <div id="confirm" class="confirm-backdrop" hidden>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+        <h3 id="confirm-title" class="confirm-title"></h3>
+        <p id="confirm-body" class="confirm-body"></p>
+        <div class="confirm-actions">
+          <button id="confirm-cancel" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="confirm-ok" class="btn btn-danger" type="button">Delete</button>
+        </div>
+      </div>
+    </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>

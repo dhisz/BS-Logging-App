@@ -39,6 +39,11 @@ Sugar Log now has its own icon on your home screen. Always open it from that ico
   - your average, lowest, highest, spread, and % of readings in range
   - every reading in that period (readings outside 70–180 show in red)
 
+**Delete a reading** (a test entry or a typo)
+1. Go to **History** and find the reading (use 30, 60 or 90 days for older ones).
+2. Tap the **trash can** next to it, then **Delete**.
+3. To start fresh, tap **Delete all readings** at the bottom of History.
+
 **Send your readings to your doctor or family**
 1. In History, pick 30, 60 or 90 days.
 2. Tap **Export PDF** (a printable report) or **Export CSV** (opens in Excel or Google Sheets).

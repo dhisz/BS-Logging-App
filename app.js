@@ -134,10 +134,61 @@
       const when = document.createElement('span');
       when.className = 'when';
       when.textContent = fmtShort.format(d) + ' · ' + fmtTime.format(d);
-      li.append(val, when);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'row-del';
+      del.setAttribute('aria-label', 'Delete reading ' + r.value + ' from ' + when.textContent);
+      del.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      del.addEventListener('click', () => deleteOne(r, when.textContent));
+      li.append(val, when, del);
       list.appendChild(li);
     });
   }
+
+  // ---------- Delete ----------
+  function askConfirm(title, body, okLabel) {
+    return new Promise(resolve => {
+      const box = $('confirm');
+      const back = document.activeElement;
+      $('confirm-title').textContent = title;
+      $('confirm-body').textContent = body;
+      $('confirm-ok').textContent = okLabel || 'Delete';
+      box.hidden = false;
+      $('confirm-cancel').focus();
+      const done = ok => {
+        box.hidden = true;
+        $('confirm-ok').onclick = $('confirm-cancel').onclick = box.onclick = document.onkeydown = null;
+        if (back && back.focus) back.focus({ preventScroll: true });
+        resolve(ok);
+      };
+      $('confirm-ok').onclick = () => done(true);
+      $('confirm-cancel').onclick = () => done(false);
+      box.onclick = e => { if (e.target === box) done(false); };
+      document.onkeydown = e => { if (e.key === 'Escape') done(false); };
+    });
+  }
+
+  async function deleteOne(r, whenText) {
+    const ok = await askConfirm('Delete this reading?', r.value + ' mg/dL on ' + whenText + '. This can\'t be undone.');
+    if (!ok) return;
+    await SugarDB.remove(r.id);
+    toast('Reading deleted');
+    updateCount();
+    renderHistory();
+  }
+
+  $('btn-delete-all').addEventListener('click', async () => {
+    const n = await SugarDB.count();
+    if (!n) { toast('There are no readings to delete'); return; }
+    const ok = await askConfirm('Delete all ' + n + (n === 1 ? ' reading' : ' readings') + '?',
+      'Every reading on this phone will be erased. This can\'t be undone. To keep a copy, export a CSV first.', 'Delete all');
+    if (!ok) return;
+    const all = await SugarDB.all();
+    for (const r of all) await SugarDB.remove(r.id);
+    toast('All readings deleted');
+    updateCount();
+    renderHistory();
+  });
 
   function setText(id, t) { $(id).textContent = t; }
 
