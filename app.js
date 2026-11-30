@@ -106,8 +106,9 @@
 
   // ---------- History ----------
   const H = window.SugarHistory;
-  let range = 5;            // 5 = "last 5 readings"; 30/60/90 = days
-  let rangeReadings = [];   // oldest first, for the current 30/60/90 view
+  let range = 'last5';      // 'last5' | 'today' | 7 | 30 | 60 | 90
+  let win = null;           // time window for the current chart view
+  let rangeReadings = [];   // oldest first, for the current chart view
   let rangeStats = null;
   let chartTimer;
 
@@ -117,7 +118,9 @@
     if (!items.length) {
       const li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = range === 5 ? 'No readings yet. Log one from the main screen.' : 'No readings in the last ' + range + ' days';
+      li.textContent = range === 'last5' ? 'No readings yet. Log one from the main screen, or import a CSV backup below.'
+        : range === 'today' ? 'No readings today yet'
+        : 'No readings in the last ' + range + ' days';
       list.appendChild(li);
       return;
     }
@@ -197,33 +200,36 @@
     setText('st-avg', st.n ? Math.round(st.mean) : '–');
     setText('st-min', st.n ? st.min.value : '–');
     setText('st-max', st.n ? st.max.value : '–');
-    setText('st-min-d', st.n ? fmtShort.format(new Date(st.min.id)) : '');
-    setText('st-max-d', st.n ? fmtShort.format(new Date(st.max.id)) : '');
+    const sub = range === 'today' ? fmtTime : fmtShort;
+    setText('st-min-d', st.n ? sub.format(new Date(st.min.id)) : '');
+    setText('st-max-d', st.n ? sub.format(new Date(st.max.id)) : '');
     setText('st-sd', st.sd == null ? '–' : Math.round(st.sd));
     setText('st-tir', st.n ? Math.round(st.pctInRange) + '%' : '–');
   }
 
   function drawChart() {
-    if (range === 5 || screens.history.hidden) return;
-    H.draw($('chart'), rangeReadings, range);
+    if (range === 'last5' || !win || screens.history.hidden) return;
+    H.draw($('chart'), rangeReadings, win);
   }
 
   async function renderHistory() {
     document.querySelectorAll('.seg-btn').forEach(b => {
-      b.setAttribute('aria-selected', String(Number(b.dataset.range) === range));
+      b.setAttribute('aria-selected', String(parseRange(b.dataset.range) === range));
     });
     const all = await SugarDB.all();
-    if (range === 5) {
+    if (range === 'last5') {
       $('range-view').hidden = true;
       $('range-caption').textContent = all.length ? 'Your most recent readings' : '';
       $('list-title').textContent = 'Last 5 readings';
       renderList(all.slice(-5).reverse());
       return;
     }
-    rangeReadings = H.inLastDays(all, range);
+    win = H.windowFor(range);
+    rangeReadings = H.inWindow(all, win);
     rangeStats = H.stats(rangeReadings);
-    const start = new Date(Date.now() - range * 86400000);
-    $('range-caption').textContent = fmtShort.format(start) + ' to today';
+    $('range-caption').textContent = range === 'today'
+      ? 'Today, ' + fmtShort.format(new Date())
+      : fmtShort.format(new Date(win.start)) + ' to today';
     $('range-view').hidden = false;
     $('list-title').textContent = 'All readings, newest first';
     renderStats(rangeStats);
@@ -232,7 +238,7 @@
   }
 
   document.querySelectorAll('.seg-btn').forEach(b => {
-    b.addEventListener('click', () => { range = Number(b.dataset.range); renderHistory(); });
+    b.addEventListener('click', () => { range = parseRange(b.dataset.range); renderHistory(); });
   });
 
   $('btn-history').addEventListener('click', async () => {
@@ -251,8 +257,8 @@
     let f;
     try {
       f = kind === 'csv'
-        ? SugarExport.buildCSV(rangeReadings, range)
-        : SugarExport.buildPDF(rangeReadings, range, rangeStats);
+        ? SugarExport.buildCSV(rangeReadings, win)
+        : SugarExport.buildPDF(rangeReadings, win, rangeStats);
     } catch (e) {
       toast(kind === 'pdf' ? 'PDF tool is still loading, try again in a moment' : 'Could not build the file');
       return;
@@ -268,6 +274,41 @@
   $('btn-csv').addEventListener('click', e => doExport('csv', e.currentTarget));
   $('btn-pdf').addEventListener('click', e => doExport('pdf', e.currentTarget));
 
+  function parseRange(v) { return (v === 'last5' || v === 'today') ? v : Number(v); }
+
+  // ---------- Import CSV ----------
+  $('btn-import').addEventListener('click', () => $('import-file').click());
+
+  $('import-file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';                       // let the same file be picked again later
+    if (!file) return;
+    if (/\.(xlsx|xls|numbers|pdf)$/i.test(file.name)) {
+      toast('Please choose a .csv file (Export CSV makes one)', 4000);
+      return;
+    }
+    let text;
+    try { text = await file.text(); } catch (err) { toast('Could not read that file', 3500); return; }
+    const parsed = SugarImport.parse(text);
+    if (!parsed.readings.length) {
+      toast('No readings found in that file', 3500);
+      return;
+    }
+    const existing = await SugarDB.all();
+    const fresh = SugarImport.newOnly(parsed.readings, existing);
+    const dupes = parsed.readings.length - fresh.length;
+    if (fresh.length) await SugarDB.addMany(fresh);
+    let msg = fresh.length
+      ? 'Imported ' + fresh.length + (fresh.length === 1 ? ' reading' : ' readings')
+      : 'Nothing new to import';
+    if (dupes) msg += ' · ' + dupes + ' already in the app';
+    if (parsed.bad) msg += ' · ' + parsed.bad + (parsed.bad === 1 ? ' row' : ' rows') + ' skipped';
+    toast(msg, 5000);
+    updateCount();
+    if (fresh.length && range === 'last5') range = 90;    // show what came in
+    renderHistory();
+  });
+
   // ---------- Misc ----------
   async function updateCount() {
     const n = await SugarDB.count();
@@ -277,12 +318,12 @@
   }
 
   let toastTimer;
-  function toast(msg) {
+  function toast(msg, ms) {
     const t = $('toast');
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms || 2200);
   }
 
   // Offline support + install (only works when served over https or localhost).

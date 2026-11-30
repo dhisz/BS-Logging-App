@@ -9,25 +9,24 @@
   const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
   const fmtLong = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-  const fmtShort = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-  function fileBase(days) {
-    return 'blood-sugar_last-' + days + '-days_' + ymd(new Date());
+  function fileBase(win) {
+    return 'blood-sugar_' + win.fileTag + '_' + ymd(new Date());
   }
 
   // ---------- CSV ----------
-  function buildCSV(readings, days) {
+  function buildCSV(readings, win) {
     const rows = ['Date,Time,Reading (mg/dL),Timestamp'];
     readings.forEach(r => {
       const d = new Date(r.id);
       rows.push([ymd(d), hm(d), r.value, r.timestamp].join(','));
     });
     const blob = new Blob([rows.join('\r\n') + '\r\n'], { type: 'text/csv' });
-    return { blob, name: fileBase(days) + '.csv', type: 'text/csv' };
+    return { blob, name: fileBase(win) + '.csv', type: 'text/csv' };
   }
 
   // ---------- PDF ----------
-  function buildPDF(readings, days, st) {
+  function buildPDF(readings, win, st) {
     const JsPDF = window.jspdf && window.jspdf.jsPDF;
     if (!JsPDF) throw new Error('PDF library not loaded yet');
     const H = window.SugarHistory;
@@ -36,8 +35,8 @@
     const PH = doc.internal.pageSize.getHeight();
     const M = 48;
     const TEAL = [15, 118, 110], INK = [16, 42, 42], MUTED = [91, 107, 107], LINE = [213, 221, 221], RED = [180, 35, 24];
-    const now = Date.now();
-    const start = now - days * 86400000;
+    const now = win.end;
+    const start = win.start;
     // Built-in PDF fonts only cover basic Latin: swap special spaces/dashes.
     const T = (txt, x, yy, opt) => doc.text(String(txt).replace(/[\u202f\u00a0\u2009]/g, ' ').replace(/[\u2013\u2014]/g, '-'), x, yy, opt);
 
@@ -45,7 +44,9 @@
     doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.setTextColor(...TEAL);
     T('Blood Sugar Log', M, M + 6);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.setTextColor(...MUTED);
-    T('Last ' + days + ' days: ' + fmtLong.format(new Date(start)) + ' to ' + fmtLong.format(new Date(now)), M, M + 26);
+    T(win.title === 'Today'
+      ? 'Today: ' + fmtLong.format(new Date(now))
+      : win.title + ': ' + fmtLong.format(new Date(start)) + ' to ' + fmtLong.format(new Date(now)), M, M + 26);
     T('Name: ______________________________', PW - M, M + 26, { align: 'right' });
 
     // Stats boxes
@@ -73,12 +74,9 @@
     y += bh + 30;
     const cx = M + 30, cw = PW - 2 * M - 30, ch = 190, cy = y;
     if (readings.length) {
-      const vals = readings.map(r => r.value);
-      const vmin = Math.min(...vals), vmax = Math.max(...vals);
-      const yLo = Math.max(0, Math.min(50, Math.floor((vmin - 10) / 25) * 25));
-      const yHi = Math.max(250, Math.ceil((vmax + 10) / 50) * 50);
-      const step = (yHi - yLo) > 300 ? 100 : 50;
-      const X = t => cx + ((t - start) / (now - start)) * cw;
+      const ys = H.yScale(readings);
+      const yLo = ys.lo, yHi = ys.hi, step = ys.step;
+      const X = t => cx + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * cw;
       const Y = v => cy + (1 - (v - yLo) / (yHi - yLo)) * ch;
       doc.setFillColor(224, 242, 240);
       doc.rect(cx, Y(H.TARGET_HI), cw, Y(H.TARGET_LO) - Y(H.TARGET_HI), 'F');
@@ -87,10 +85,10 @@
         doc.line(cx, Y(v), cx + cw, Y(v));
         T(String(v), cx - 6, Y(v) + 3, { align: 'right' });
       }
-      for (let i = 0; i <= 5; i++) {
-        const t = start + (i / 5) * (now - start);
-        T(fmtShort.format(new Date(t)), X(t), cy + ch + 14, { align: i === 0 ? 'left' : i === 5 ? 'right' : 'center' });
-      }
+      win.ticks.forEach(k => {
+        const x = X(k.t);
+        T(k.label, x, cy + ch + 14, { align: x - cx < 14 ? 'left' : (cx + cw) - x < 14 ? 'right' : 'center' });
+      });
       doc.setDrawColor(...TEAL); doc.setLineWidth(1.2);
       for (let i = 1; i < readings.length; i++) {
         doc.line(X(readings[i - 1].id), Y(readings[i - 1].value), X(readings[i].id), Y(readings[i].value));
@@ -138,7 +136,7 @@
     }
 
     const blob = doc.output('blob');
-    return { blob, name: fileBase(days) + '.pdf', type: 'application/pdf' };
+    return { blob, name: fileBase(win) + '.pdf', type: 'application/pdf' };
   }
 
   // ---------- Share or download ----------

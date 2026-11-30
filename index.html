@@ -70,7 +70,9 @@
         <h2 id="hist-title" class="brand" tabindex="-1">History</h2>
       </header>
       <div class="seg" role="tablist" aria-label="Time range">
-        <button class="seg-btn" type="button" role="tab" data-range="5" aria-selected="true">Last 5</button>
+        <button class="seg-btn" type="button" role="tab" data-range="last5" aria-selected="true">Last 5</button>
+        <button class="seg-btn" type="button" role="tab" data-range="today" aria-selected="false">Today</button>
+        <button class="seg-btn" type="button" role="tab" data-range="7" aria-selected="false">7 days</button>
         <button class="seg-btn" type="button" role="tab" data-range="30" aria-selected="false">30 days</button>
         <button class="seg-btn" type="button" role="tab" data-range="60" aria-selected="false">60 days</button>
         <button class="seg-btn" type="button" role="tab" data-range="90" aria-selected="false">90 days</button>
@@ -109,7 +111,13 @@
       <h3 id="list-title" class="list-title">Readings</h3>
       <ol id="recent-list" class="recent"></ol>
 
-      <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all readings</button>
+      <div class="data-box">
+        <h3 class="list-title">Your data</h3>
+        <p class="data-help">Restore readings from a CSV you exported before, for example after reinstalling the app or on a new phone. Readings already in the app are skipped.</p>
+        <button id="btn-import" class="btn btn-secondary" type="button">Import CSV</button>
+        <input id="import-file" type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
+        <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all readings</button>
+      </div>
 
       <p class="support">
         Sugar Log is free, with no ads or tracking.<br>
@@ -135,6 +143,7 @@
   <script src="db.js"></script>
   <script src="history.js"></script>
   <script src="export.js"></script>
+  <script src="import.js"></script>
   <script src="app.js"></script>
   <script src="jspdf.umd.min.js" defer></script>
 </body>

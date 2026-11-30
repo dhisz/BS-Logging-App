@@ -70,6 +70,20 @@
       );
     },
 
+    /** Save many readings in one go (used by Import CSV). recs: [{id, value}] */
+    addMany(recs) {
+      const full = recs.map(r => ({ id: r.id, timestamp: toLocalIso(new Date(r.id)), value: Number(r.value) }));
+      return withFallback(
+        () => tx('readwrite', s => { full.forEach(r => s.put(r)); }).then(() => full.length),
+        () => {
+          const byId = new Map(ls.all().map(r => [r.id, r]));
+          full.forEach(r => byId.set(r.id, r));
+          ls.save([...byId.values()]);
+          return full.length;
+        }
+      );
+    },
+
     /** Delete one reading by id. */
     remove(id) {
       return withFallback(

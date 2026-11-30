@@ -34,7 +34,7 @@ Sugar Log now has its own icon on your home screen. Always open it from that ico
 
 **See your history**
 - Tap **History** to see your last 5 readings.
-- Tap **30 days**, **60 days** or **90 days** to see:
+- Tap **Today**, **7 days**, **30 days**, **60 days** or **90 days** to see:
   - a chart of your numbers over time, with the 70–180 target range shaded
   - your average, lowest, highest, spread, and % of readings in range
   - every reading in that period (readings outside 70–180 show in red)
@@ -44,8 +44,13 @@ Sugar Log now has its own icon on your home screen. Always open it from that ico
 2. Tap the **trash can** next to it, then **Delete**.
 3. To start fresh, tap **Delete all readings** at the bottom of History.
 
+**Restore readings from a backup**
+1. In History, scroll to **Your data** and tap **Import CSV**.
+2. Pick a CSV file you exported from Sugar Log before (from Files, Drive, or an email attachment you saved).
+3. Your readings come back. Readings already in the app are skipped, so importing the same file twice is safe.
+
 **Send your readings to your doctor or family**
-1. In History, pick 30, 60 or 90 days.
+1. In History, pick Today, 7, 30, 60 or 90 days.
 2. Tap **Export PDF** (a printable report) or **Export CSV** (opens in Excel or Google Sheets).
 3. Your phone's share menu opens. Choose Mail, Messages, Files, Drive or Print.
 
@@ -54,7 +59,7 @@ Sugar Log now has its own icon on your home screen. Always open it from that ico
 ## Good to know
 
 - **Readings stay on the phone you logged them on.** They don't sync between devices.
-- **Back up once a month.** Deleting the app, or clearing Safari/Chrome data, erases your readings. Export a CSV and email it to yourself to keep a copy.
+- **Back up once a month.** Deleting the app, or clearing Safari/Chrome data, erases your readings. Export a 90-day CSV and email it to yourself; you can bring it back any time with **Import CSV**, even on a new phone.
 - **Units are mg/dL** (the standard in the US).
 - **Getting updates:** when the app is updated, close it fully and open it again.
 

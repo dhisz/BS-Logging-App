@@ -142,7 +142,7 @@ body {
 
 /* History: range picker */
 .seg {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px;
 }
 .seg-btn {
@@ -180,6 +180,7 @@ body {
 .c-band { fill: var(--accent-soft); }
 .c-grid { stroke: var(--line); stroke-width: 1; }
 .c-axis { stroke: var(--muted); stroke-width: 1; }
+.c-now { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
 .c-tick { fill: var(--muted); font-size: 11.5px; font-family: inherit; }
 .c-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-opacity: .85; stroke-linejoin: round; stroke-linecap: round; }
 .c-pt { fill: var(--accent); stroke: var(--card); stroke-width: 1.2; }
@@ -218,6 +219,14 @@ body {
 
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-danger-link { color: var(--danger); margin-top: 8px; }
+
+.data-box {
+  margin-top: 8px; padding: 16px; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); display: flex; flex-direction: column; gap: 10px;
+}
+.data-box .list-title { margin: 0; }
+.data-help { margin: 0; font-size: 15px; color: var(--muted); }
+.data-box .btn-danger-link { margin-top: 0; }
 
 .support {
   margin: 8px 0 0; padding-top: 16px; border-top: 1px solid var(--line);
