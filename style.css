@@ -219,6 +219,12 @@ body {
 .btn-danger { background: var(--danger); color: #fff; }
 .btn-danger-link { color: var(--danger); margin-top: 8px; }
 
+.support {
+  margin: 8px 0 0; padding-top: 16px; border-top: 1px solid var(--line);
+  text-align: center; font-size: 14px; color: var(--muted); line-height: 1.5;
+}
+.support a { color: var(--accent); font-weight: 600; }
+
 /* Confirm box */
 .confirm-backdrop {
   position: fixed; inset: 0; z-index: 10;

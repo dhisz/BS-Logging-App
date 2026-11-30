@@ -180,7 +180,7 @@
   $('btn-delete-all').addEventListener('click', async () => {
     const n = await SugarDB.count();
     if (!n) { toast('There are no readings to delete'); return; }
-    const ok = await askConfirm('Delete all ' + n + (n === 1 ? ' reading' : ' readings') + '?',
+    const ok = await askConfirm(n === 1 ? 'Delete your only reading?' : 'Delete all ' + n + ' readings?',
       'Every reading on this phone will be erased. This can\'t be undone. To keep a copy, export a CSV first.', 'Delete all');
     if (!ok) return;
     const all = await SugarDB.all();

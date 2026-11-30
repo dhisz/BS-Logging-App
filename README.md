@@ -58,6 +58,14 @@ Sugar Log now has its own icon on your home screen. Always open it from that ico
 - **Units are mg/dL** (the standard in the US).
 - **Getting updates:** when the app is updated, close it fully and open it again.
 
+---
+
+## Support Sugar Log
+
+Sugar Log is free, with no ads and no tracking, and it will stay that way. If it helps you and you'd like to say thanks, you can leave a tip on Ko-fi: **https://ko-fi.com/dhisz**. It's completely optional.
+
+---
+
 > Sugar Log is a personal logbook. It does not give medical advice. Talk to your doctor about your numbers and your target range.
 
 ---
