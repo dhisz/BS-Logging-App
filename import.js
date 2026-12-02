@@ -22,6 +22,15 @@
     return out;
   }
 
+  /** "After meal" / "after" → 'after' (matches SugarHistory.TAGS) */
+  function tagKey(s) {
+    const v = s.trim().toLowerCase();
+    if (!v) return '';
+    const T = (window.SugarHistory && window.SugarHistory.TAGS) || [];
+    const hit = T.find(t => t.key === v || t.label.toLowerCase() === v);
+    return hit ? hit.key : '';
+  }
+
   /** "2026-11-29", "11/29/2026", "11/29/26" → {y, m, d} */
   function parseDate(s) {
     let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -57,19 +66,23 @@
       : first.includes('\t') && !first.includes(',') ? '\t' : ',';
 
     // Work out which column is which
-    let cols = { date: 0, time: 1, value: 2, ts: 3 };
+    let cols = { date: 0, time: 1, value: 2, mmol: -1, tag: -1, ts: 3 };
     let startRow = 0;
     const head = splitLine(first, sep).map(h => h.toLowerCase());
     if (head.some(h => /[a-z]/.test(h) && !/^\d/.test(h))) {
       startRow = 1;
       const find = re => head.findIndex(h => re.test(h));
+      const mgCol = find(/mg\s*\/?\s*dl/);
+      const mmolCol = find(/mmol/);
       cols = {
         ts: find(/timestamp/),
         date: find(/^date|date$|^day/),
         time: find(/^time$|^time\b/),
-        value: find(/reading|mg|glucose|sugar|value|level/)
+        value: mgCol >= 0 ? mgCol : (mmolCol >= 0 ? -1 : find(/reading|glucose|sugar|value|level/)),
+        mmol: mgCol >= 0 ? -1 : mmolCol,
+        tag: find(/tag|meal/)
       };
-      if (cols.value < 0) cols.value = 2;
+      if (cols.value < 0 && cols.mmol < 0) cols.value = 2;
     }
 
     const now = Date.now();
@@ -77,8 +90,15 @@
     let bad = 0;
     for (let i = startRow; i < lines.length; i++) {
       const f = splitLine(lines[i], sep);
-      const raw = (f[cols.value] || '').replace(/[^\d.]/g, '');
-      const value = Math.round(parseFloat(raw));
+      let value;
+      if (cols.mmol >= 0) {
+        value = Math.round(parseFloat((f[cols.mmol] || '').replace(',', '.').replace(/[^\d.]/g, '')) * 18);
+      } else {
+        const rawText = (f[cols.value] || '').replace(',', '.').replace(/[^\d.]/g, '');
+        const num = parseFloat(rawText);
+        // A column with decimals under 35 is almost certainly mmol/L
+        value = Math.round(/\./.test(rawText) && num < 35 ? num * 18 : num);
+      }
       if (!(value >= 10 && value <= 999)) { bad++; continue; }
 
       let t = NaN;
@@ -92,7 +112,12 @@
         if (d && tm) t = new Date(d.y, d.m - 1, d.d, tm.h, tm.mi, tm.s).getTime();
       }
       if (isNaN(t) || t > now + 86400000 || t < Date.UTC(2000, 0, 1)) { bad++; continue; }
-      readings.push({ id: t, value });
+      const rec = { id: t, value };
+      if (cols.tag >= 0) {
+        const tg = tagKey(f[cols.tag] || '');
+        if (tg) rec.tag = tg;
+      }
+      readings.push(rec);
     }
     return { readings, bad };
   }
@@ -110,7 +135,7 @@
       let id = r.id;
       while (ids.has(id)) id++;                         // keep ids unique
       ids.add(id);
-      fresh.push({ id, value: r.value });
+      fresh.push(r.tag ? { id, value: r.value, tag: r.tag } : { id, value: r.value });
     }
     return fresh;
   }

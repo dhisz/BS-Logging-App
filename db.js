@@ -1,7 +1,8 @@
 /* db.js — saves readings on the phone (IndexedDB), with a localStorage
    fallback for browsers that block IndexedDB. Nothing leaves the device.
 
-   Reading record: { id: number, timestamp: ISO string, value: number (mg/dL) } */
+   Reading record: { id: number (time in ms), timestamp: ISO string,
+                     value: number (mg/dL, always), tag?: 'fasting'|'before'|'after'|'bedtime' } */
 (function () {
   'use strict';
 
@@ -61,9 +62,10 @@
 
   const SugarDB = {
     /** Save one reading; returns the saved record. */
-    add(value, date) {
+    add(value, date, tag) {
       const when = date || new Date();
       const rec = { id: when.getTime(), timestamp: toLocalIso(when), value: Number(value) };
+      if (tag) rec.tag = tag;
       return withFallback(
         () => tx('readwrite', s => s.add(rec)).then(() => rec),
         () => { const l = ls.all(); l.push(rec); ls.save(l); return rec; }
@@ -72,7 +74,11 @@
 
     /** Save many readings in one go (used by Import CSV). recs: [{id, value}] */
     addMany(recs) {
-      const full = recs.map(r => ({ id: r.id, timestamp: toLocalIso(new Date(r.id)), value: Number(r.value) }));
+      const full = recs.map(r => {
+        const o = { id: r.id, timestamp: toLocalIso(new Date(r.id)), value: Number(r.value) };
+        if (r.tag) o.tag = r.tag;
+        return o;
+      });
       return withFallback(
         () => tx('readwrite', s => { full.forEach(r => s.put(r)); }).then(() => full.length),
         () => {
@@ -81,6 +87,16 @@
           ls.save([...byId.values()]);
           return full.length;
         }
+      );
+    },
+
+    /** Change a reading. If its time changed, its id changes too. Returns the saved record. */
+    update(oldId, value, date, tag) {
+      const rec = { id: date.getTime(), timestamp: toLocalIso(date), value: Number(value) };
+      if (tag) rec.tag = tag;
+      return withFallback(
+        () => tx('readwrite', s => { if (oldId !== rec.id) s.delete(oldId); s.put(rec); }).then(() => rec),
+        () => { const l = ls.all().filter(r => r.id !== oldId && r.id !== rec.id); l.push(rec); ls.save(l); return rec; }
       );
     },
 

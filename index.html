@@ -19,10 +19,29 @@
 <body>
   <main class="app">
 
+    <!-- First launch: pick units -->
+    <section id="screen-welcome" class="screen" aria-labelledby="welcome-title" hidden>
+      <div class="welcome">
+        <img src="icon-192.png" width="72" height="72" alt="" class="welcome-icon">
+        <h1 id="welcome-title" class="welcome-title" tabindex="-1">Welcome to Sugar Log</h1>
+        <p class="welcome-q">Which units does your meter show?</p>
+        <button class="btn btn-choice" type="button" data-unit="mgdl">
+          <span class="choice-main">mg/dL</span><span class="choice-sub">Numbers like 98 or 145</span>
+        </button>
+        <button class="btn btn-choice" type="button" data-unit="mmol">
+          <span class="choice-main">mmol/L</span><span class="choice-sub">Numbers like 5.4 or 8.1</span>
+        </button>
+        <p class="footnote">You can change this later in Settings.</p>
+      </div>
+    </section>
+
     <!-- Screen 1: Main -->
-    <section id="screen-main" class="screen active" aria-labelledby="main-title">
+    <section id="screen-main" class="screen" aria-labelledby="main-title" hidden>
       <header class="top">
         <h1 id="main-title" class="brand">Sugar Log</h1>
+        <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4-2-1.6Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </button>
       </header>
 
       <div class="clock" aria-live="off">
@@ -34,12 +53,27 @@
         <label for="reading" class="entry-label">Blood sugar reading</label>
         <div class="entry-row">
           <input id="reading" name="reading" type="text"
-                 inputmode="numeric" pattern="[1-9][0-9]{1,2}" maxlength="3"
+                 inputmode="numeric" maxlength="4"
                  enterkeyhint="done" placeholder="000"
                  aria-describedby="reading-help">
-          <span class="unit">mg/dL</span>
+          <span class="unit unit-label">mg/dL</span>
         </div>
         <p id="reading-help" class="help">Enter 2 or 3 digits, e.g. 98 or 145</p>
+
+        <div class="when-row">
+          <span>Taken: <strong id="when-text">Now</strong></span>
+          <button id="btn-when" class="link-btn" type="button" aria-expanded="false" aria-controls="when-box">Change time</button>
+        </div>
+        <div id="when-box" class="when-box" hidden>
+          <label for="when-input" class="sr-only">Date and time the reading was taken</label>
+          <input id="when-input" type="datetime-local" class="field">
+          <button id="btn-when-now" class="link-btn" type="button">Use now</button>
+        </div>
+
+        <fieldset class="tags">
+          <legend>When was it taken? <span class="opt">(optional)</span></legend>
+          <div class="chips" id="log-tags"></div>
+        </fieldset>
 
         <button id="btn-log" class="btn btn-primary" type="submit" disabled>Log</button>
       </form>
@@ -56,14 +90,15 @@
           <svg viewBox="0 0 24 24" width="44" height="44"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <h2 id="done-title" class="done-title" tabindex="-1">Log completed</h2>
-        <div class="done-value"><span id="done-number">--</span> <span class="unit">mg/dL</span></div>
+        <div class="done-value"><span id="done-number">--</span> <span class="unit unit-label">mg/dL</span></div>
         <div id="done-when" class="done-when"></div>
+        <div id="done-tag" class="done-tag" hidden></div>
       </div>
       <button id="btn-undo" class="btn btn-link" type="button">Undo this entry</button>
       <button id="btn-done" class="btn btn-primary" type="button">Done</button>
     </section>
 
-    <!-- Screen 3: History (placeholder until phase 2) -->
+    <!-- Screen 3: History -->
     <section id="screen-history" class="screen" aria-labelledby="hist-title" hidden>
       <header class="top">
         <button id="btn-back" class="btn-back" type="button" aria-label="Back to main screen">&#8249; Back</button>
@@ -80,7 +115,12 @@
 
       <p id="range-caption" class="range-caption"></p>
 
-      <!-- Range view only (30/60/90) -->
+      <div id="backup-note" class="backup-note" hidden>
+        <span id="backup-text"></span>
+        <button id="btn-backup-now" class="link-btn" type="button">Back up now</button>
+      </div>
+
+      <!-- Range view only (Today/7/30/60/90) -->
       <div id="range-view" hidden>
         <div class="stats" id="stats">
           <div class="stat"><span class="stat-label">Readings</span><span class="stat-val" id="st-count">–</span></div>
@@ -88,19 +128,30 @@
           <div class="stat"><span class="stat-label">Lowest</span><span class="stat-val" id="st-min">–</span><span class="stat-sub" id="st-min-d"></span></div>
           <div class="stat"><span class="stat-label">Highest</span><span class="stat-val" id="st-max">–</span><span class="stat-sub" id="st-max-d"></span></div>
           <div class="stat"><span class="stat-label">Spread (SD)</span><span class="stat-val" id="st-sd">–</span></div>
-          <div class="stat"><span class="stat-label">In range</span><span class="stat-val" id="st-tir">–</span><span class="stat-sub">70–180</span></div>
+          <div class="stat"><span class="stat-label">In range</span><span class="stat-val" id="st-tir">–</span><span class="stat-sub" id="st-range">70–180</span></div>
         </div>
-        <p class="units-note">Values in mg/dL</p>
+        <p class="units-note">Values in <span class="unit-label">mg/dL</span></p>
 
         <figure class="chart-card">
-          <figcaption class="chart-title">Readings over time</figcaption>
+          <figcaption class="chart-title">Readings over time <span class="chart-hint">Tap a dot for details</span></figcaption>
           <div id="chart" class="chart" role="img" aria-label="Line chart of readings over time"></div>
           <div class="legend">
-            <span><i class="sw sw-band"></i>Target 70–180</span>
+            <span><i class="sw sw-band"></i>Target <span id="legend-range">70–180</span></span>
             <span><i class="sw sw-in"></i>In range</span>
             <span><i class="sw sw-out"></i>Outside range</span>
           </div>
         </figure>
+
+        <section class="patterns" aria-labelledby="pat-title">
+          <h3 id="pat-title" class="card-title">Patterns</h3>
+          <p class="pat-key">Dot = average. Shaded = your target range.</p>
+          <h4 class="pat-sub">Average by time of day</h4>
+          <div id="pat-time" class="pat-rows"></div>
+          <div id="pat-tag-wrap">
+            <h4 class="pat-sub">Average by meal tag</h4>
+            <div id="pat-tag" class="pat-rows"></div>
+          </div>
+        </section>
 
         <div class="export-row">
           <button id="btn-csv" class="btn btn-secondary" type="button">Export CSV</button>
@@ -109,11 +160,13 @@
       </div>
 
       <h3 id="list-title" class="list-title">Readings</h3>
+      <p class="list-hint">Tap a reading to edit or delete it.</p>
       <ol id="recent-list" class="recent"></ol>
 
       <div class="data-box">
         <h3 class="list-title">Your data</h3>
-        <p class="data-help">Restore readings from a CSV you exported before, for example after reinstalling the app or on a new phone. Readings already in the app are skipped.</p>
+        <p class="data-help">Back up every reading as a CSV file, and restore from one later (after reinstalling, or on a new phone). Readings already in the app are skipped.</p>
+        <button id="btn-backup-all" class="btn btn-secondary" type="button">Back up all readings (CSV)</button>
         <button id="btn-import" class="btn btn-secondary" type="button">Import CSV</button>
         <input id="import-file" type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
         <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all readings</button>
@@ -125,7 +178,69 @@
       </p>
     </section>
 
-    <!-- Confirm box (used for deleting) -->
+    <!-- Screen 4: Settings -->
+    <section id="screen-settings" class="screen" aria-labelledby="set-title" hidden>
+      <header class="top">
+        <button id="btn-set-back" class="btn-back" type="button" aria-label="Back to main screen">&#8249; Back</button>
+        <h2 id="set-title" class="brand" tabindex="-1">Settings</h2>
+      </header>
+
+      <section class="card">
+        <h3 class="card-title">Units</h3>
+        <p class="card-help">Pick the units your meter shows. Changing this only changes how numbers are shown; your readings are kept.</p>
+        <div class="seg seg-2" role="radiogroup" aria-label="Units">
+          <button class="seg-btn" type="button" role="radio" data-set-unit="mgdl" aria-checked="true">mg/dL</button>
+          <button class="seg-btn" type="button" role="radio" data-set-unit="mmol" aria-checked="false">mmol/L</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">Target range</h3>
+        <p class="card-help">Used for the shaded band, "In range" and the red marks. Ask your doctor what range is right for you.</p>
+        <div class="range-inputs">
+          <label>Low<input id="set-lo" class="field num" type="text" inputmode="decimal"></label>
+          <span class="dash">to</span>
+          <label>High<input id="set-hi" class="field num" type="text" inputmode="decimal"></label>
+          <span class="unit unit-label">mg/dL</span>
+        </div>
+        <p id="range-msg" class="help"></p>
+        <button id="btn-range-save" class="btn btn-primary" type="button">Save range</button>
+        <button id="btn-range-reset" class="btn btn-link" type="button">Reset to standard (70–180 mg/dL)</button>
+      </section>
+
+      <section class="card about">
+        <h3 class="card-title">About</h3>
+        <p class="card-help"><strong>Sugar Log <span class="app-version"></span></strong>. Free, with no ads or tracking. Your readings are stored only on this device.</p>
+        <p class="card-help">A personal logbook, not medical advice.</p>
+        <p class="card-help"><a href="https://ko-fi.com/dhisz" target="_blank" rel="noopener noreferrer">Support Sugar Log on Ko-fi</a></p>
+      </section>
+    </section>
+
+    <!-- Edit a reading -->
+    <div id="editor" class="confirm-backdrop" hidden>
+      <form id="edit-form" class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="edit-title" novalidate autocomplete="off">
+        <h3 id="edit-title" class="confirm-title">Edit reading</h3>
+        <label class="edit-label" for="edit-value">Reading</label>
+        <div class="edit-row">
+          <input id="edit-value" class="field num big" type="text" inputmode="numeric">
+          <span class="unit unit-label">mg/dL</span>
+        </div>
+        <label class="edit-label" for="edit-when">Date and time</label>
+        <input id="edit-when" class="field" type="datetime-local">
+        <fieldset class="tags">
+          <legend>Meal tag <span class="opt">(optional)</span></legend>
+          <div class="chips" id="edit-tags"></div>
+        </fieldset>
+        <p id="edit-msg" class="help"></p>
+        <div class="confirm-actions">
+          <button id="edit-cancel" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="edit-save" class="btn btn-primary" type="submit">Save</button>
+        </div>
+        <button id="edit-delete" class="btn btn-link btn-danger-link" type="button">Delete this reading</button>
+      </form>
+    </div>
+
+    <!-- Confirm box -->
     <div id="confirm" class="confirm-backdrop" hidden>
       <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h3 id="confirm-title" class="confirm-title"></h3>
@@ -137,9 +252,16 @@
       </div>
     </div>
 
+    <!-- New version ready -->
+    <div id="update-bar" class="update-bar" role="status" hidden>
+      <span>A new version of Sugar Log is ready.</span>
+      <button id="btn-update" class="btn-update" type="button">Update</button>
+    </div>
+
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </main>
 
+  <script src="units.js"></script>
   <script src="db.js"></script>
   <script src="history.js"></script>
   <script src="export.js"></script>

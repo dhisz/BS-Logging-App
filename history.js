@@ -1,12 +1,19 @@
-/* history.js — time windows, stats and the line chart for the History screen.
-   Target range 70–180 mg/dL (common default). */
+/* history.js — time windows, stats, patterns and the line chart for the
+   History screen. Readings are in mg/dL; SugarUnits converts for display. */
 (function () {
   'use strict';
 
-  const TARGET_LO = 70;
-  const TARGET_HI = 180;
+  const U = window.SugarUnits;
   const DAY = 86400000;
   const HOUR = 3600000;
+
+  const TAGS = [
+    { key: 'fasting', label: 'Fasting' },
+    { key: 'before', label: 'Before meal' },
+    { key: 'after', label: 'After meal' },
+    { key: 'bedtime', label: 'Bedtime' }
+  ];
+  const tagLabel = k => (TAGS.find(t => t.key === k) || {}).label || '';
 
   const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
@@ -17,32 +24,27 @@
   function addDays(t, n) { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
 
   /**
-   * Describe a History view.
-   * range: 'today' | 7 | 30 | 60 | 90
-   * Returns { start, end, axisStart, axisEnd, ticks:[{t,label}], title, fileTag, pointLabel }
-   *  - start/end: which readings are included
-   *  - axisStart/axisEnd: the chart's time axis
+   * Describe a History view. range: 'today' | 7 | 30 | 60 | 90
+   * start/end = which readings count; axisStart/axisEnd = the chart's time axis.
    */
   function windowFor(range, now) {
     now = now || Date.now();
     if (range === 'today') {
-      const s = midnight(now);
-      const e = addDays(s, 1);
-      const ticks = [0, 6, 12, 18, 24].map(h => {
-        const t = s + h * HOUR;
-        return { t, label: h === 24 ? '' : fmtHour.format(new Date(t)) };
-      }).filter(k => k.label);
-      return { start: s, end: now, axisStart: s, axisEnd: e, ticks, title: 'Today', fileTag: 'today', pointLabel: fmtTime };
+      const s = midnight(now), e = addDays(s, 1);
+      const ticks = [0, 6, 12, 18].map(h => ({ t: s + h * HOUR, label: fmtHour.format(new Date(s + h * HOUR)) }));
+      return { start: s, end: now, axisStart: s, axisEnd: e, ticks, title: 'Today', fileTag: 'today' };
     }
     if (range === 7) {
-      const s = addDays(midnight(now), -6);          // today + previous 6 calendar days
-      const e = addDays(midnight(now), 1);
+      const s = addDays(midnight(now), -6), e = addDays(midnight(now), 1);
       const ticks = [];
       for (let i = 0; i < 7; i++) {
         const day = addDays(s, i);
         ticks.push({ t: day + 12 * HOUR, label: fmtWeekday.format(new Date(day)) });
       }
-      return { start: s, end: now, axisStart: s, axisEnd: e, ticks, title: 'Last 7 days', fileTag: 'last-7-days', pointLabel: fmtDay };
+      return { start: s, end: now, axisStart: s, axisEnd: e, ticks, title: 'Last 7 days', fileTag: 'last-7-days' };
+    }
+    if (range === 'all') {
+      return { start: 0, end: now, axisStart: 0, axisEnd: now, ticks: [], title: 'All readings', fileTag: 'all-readings' };
     }
     const days = Number(range);
     const s = now - days * DAY;
@@ -51,15 +53,14 @@
       const t = s + (i / 4) * (now - s);
       ticks.push({ t, label: fmtDay.format(new Date(t)) });
     }
-    return { start: s, end: now, axisStart: s, axisEnd: now, ticks, title: 'Last ' + days + ' days', fileTag: 'last-' + days + '-days', pointLabel: fmtDay };
+    return { start: s, end: now, axisStart: s, axisEnd: now, ticks, title: 'Last ' + days + ' days', fileTag: 'last-' + days + '-days' };
   }
 
-  /** Readings (oldest first) inside the window. */
   function inWindow(readings, win) {
     return readings.filter(r => r.id >= win.start && r.id <= win.end + 60000);
   }
 
-  /** Count, average, lowest, highest, standard deviation, % in target. */
+  /** Count, mean, lowest, highest, SD (all mg/dL) and % in the user's target range. */
   function stats(readings) {
     const n = readings.length;
     if (!n) return { n: 0 };
@@ -68,33 +69,59 @@
       sum += r.value;
       if (r.value < lo.value) lo = r;
       if (r.value > hi.value) hi = r;
-      if (r.value >= TARGET_LO && r.value <= TARGET_HI) inRange++;
+      if (!U.isOut(r.value)) inRange++;
     }
     const mean = sum / n;
     let sd = null;
     if (n >= 2) {
       let ss = 0;
       for (const r of readings) ss += (r.value - mean) ** 2;
-      sd = Math.sqrt(ss / (n - 1));          // sample standard deviation
+      sd = Math.sqrt(ss / (n - 1));
     }
     return { n, mean, min: lo, max: hi, sd, pctInRange: (inRange / n) * 100 };
   }
 
-  /** Shared y-axis scale for the screen chart and the PDF chart. */
+  /** Averages by time of day and by meal tag. */
+  const PERIODS = [
+    { key: 'morning', label: 'Morning', hint: '5–11 am', test: h => h >= 5 && h < 11 },
+    { key: 'afternoon', label: 'Afternoon', hint: '11 am–5 pm', test: h => h >= 11 && h < 17 },
+    { key: 'evening', label: 'Evening', hint: '5–10 pm', test: h => h >= 17 && h < 22 },
+    { key: 'night', label: 'Night', hint: '10 pm–5 am', test: h => h >= 22 || h < 5 }
+  ];
+  function group(readings, buckets, pick) {
+    return buckets.map(b => {
+      const vals = readings.filter(r => pick(r, b)).map(r => r.value);
+      return { key: b.key, label: b.label, hint: b.hint || '', n: vals.length, mean: vals.length ? vals.reduce((a, c) => a + c, 0) / vals.length : null };
+    });
+  }
+  function patterns(readings) {
+    const byTime = group(readings, PERIODS, (r, b) => b.test(new Date(r.id).getHours()));
+    const tagBuckets = TAGS.concat([{ key: '', label: 'No tag' }]);
+    const byTag = group(readings, tagBuckets, (r, b) => (r.tag || '') === b.key).filter(g => g.n > 0);
+    return { byTime, byTag, anyTags: readings.some(r => r.tag) };
+  }
+
+  /** Y-axis scale in display units. */
   function yScale(readings) {
-    const vals = readings.map(r => r.value);
-    const vmin = Math.min(...vals), vmax = Math.max(...vals);
+    const vals = readings.map(r => U.num(r.value));
+    const vmin = Math.min(...vals, U.num(U.lo())), vmax = Math.max(...vals, U.num(U.hi()));
+    if (U.isMmol()) {
+      const lo = Math.max(0, Math.min(3, Math.floor(vmin - 0.5)));
+      const hi = Math.max(14, Math.ceil(vmax + 0.5));
+      return { lo, hi, step: (hi - lo) > 20 ? 5 : 2 };
+    }
     const lo = Math.max(0, Math.min(50, Math.floor((vmin - 10) / 25) * 25));
     const hi = Math.max(250, Math.ceil((vmax + 10) / 50) * 50);
     return { lo, hi, step: (hi - lo) > 300 ? 100 : 50 };
   }
 
-  /** Draw the chart into `el` at its real pixel width. */
+  /** Draw the chart into `el` at its real pixel width. Saves point positions on el._pts for tapping. */
   function draw(el, readings, win) {
     const W = Math.max(260, el.clientWidth || 320);
     const H = 230;
     const m = { l: 40, r: 14, t: 12, b: 28 };
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    el._pts = [];
 
     if (!readings.length) {
       el.classList.remove('dense');
@@ -105,14 +132,14 @@
     const ys = yScale(readings);
     const X = t => m.l + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * iw;
     const Y = v => m.t + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * ih;
+    const yLo = Y(U.num(U.lo())), yHi = Y(U.num(U.hi()));
 
     let s = '';
-    s += `<rect class="c-band" x="${m.l}" y="${Y(TARGET_HI)}" width="${iw}" height="${Y(TARGET_LO) - Y(TARGET_HI)}"/>`;
+    s += `<rect class="c-band" x="${m.l}" y="${yHi}" width="${iw}" height="${yLo - yHi}"/>`;
     for (let v = Math.ceil(ys.lo / ys.step) * ys.step; v <= ys.hi; v += ys.step) {
       s += `<line class="c-grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/>`;
       s += `<text class="c-tick" x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
     }
-    // On narrow phones, thin out 30/60/90 date labels
     const ticks = (W < 360 && win.ticks.length === 5) ? win.ticks.filter((_, i) => i % 2 === 0) : win.ticks;
     for (const k of ticks) {
       const x = X(k.t);
@@ -120,25 +147,26 @@
       s += `<line class="c-axis" x1="${x}" x2="${x}" y1="${m.t + ih}" y2="${m.t + ih + 4}"/>`;
       s += `<text class="c-tick" x="${x}" y="${H - 8}" text-anchor="${anchor}">${k.label}</text>`;
     }
-    // "now" marker on Today / 7-day charts, where the axis runs past the present
     if (win.axisEnd > win.end + HOUR) {
       const xn = X(win.end);
       s += `<line class="c-now" x1="${xn}" x2="${xn}" y1="${m.t}" y2="${m.t + ih}"/>`;
     }
     s += `<line class="c-axis" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
     if (readings.length > 1) {
-      const d = readings.map((r, i) => (i ? 'L' : 'M') + X(r.id).toFixed(1) + ' ' + Y(r.value).toFixed(1)).join('');
+      const d = readings.map((r, i) => (i ? 'L' : 'M') + X(r.id).toFixed(1) + ' ' + Y(U.num(r.value)).toFixed(1)).join('');
       s += `<path class="c-line" d="${d}"/>`;
     }
     const rad = readings.length > 60 ? 2.6 : 3.8;
     for (const r of readings) {
-      const out = r.value < TARGET_LO || r.value > TARGET_HI;
-      s += `<circle class="${out ? 'c-pt-out' : 'c-pt'}" cx="${X(r.id).toFixed(1)}" cy="${Y(r.value).toFixed(1)}" r="${rad}"><title>${r.value} mg/dL, ${win.pointLabel.format(new Date(r.id))}</title></circle>`;
+      const x = X(r.id), y = Y(U.num(r.value));
+      s += `<circle class="${U.isOut(r.value) ? 'c-pt-out' : 'c-pt'}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad}"/>`;
+      el._pts.push({ x, y, r });
     }
+    s += `<circle class="c-sel" r="7" cx="-20" cy="-20"/>`;
 
     el.classList.toggle('dense', readings.length > 60);
-    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg><div class="c-tip" hidden></div>`;
   }
 
-  window.SugarHistory = { TARGET_LO, TARGET_HI, windowFor, inWindow, stats, yScale, draw };
+  window.SugarHistory = { TAGS, tagLabel, windowFor, inWindow, stats, patterns, yScale, draw, fmtTime, fmtDay };
 })();

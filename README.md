@@ -10,58 +10,75 @@ No account, no ads, no sign-up. Your readings are saved only on your phone. Nobo
 
 ---
 
-## Install it on your phone (1 minute)
+## Install it (1 minute)
 
 **iPhone**
 1. Open the link above in **Safari** (it has to be Safari).
-2. Tap the **Share** button (the square with an arrow pointing up).
-3. Scroll down and tap **Add to Home Screen**, then **Add**.
+2. Tap the **Share** button (the square with an arrow pointing up). On newer iPhones, tap **⋯** first, then **Share**.
+3. Scroll down and tap **Add to Home Screen** (tap **View More** if you don't see it), then **Add**.
 
 **Android**
 1. Open the link above in **Chrome**.
 2. Tap **Install app** when it pops up, or tap the **⋮** menu, then **Install app** / **Add to Home screen**.
 
-Sugar Log now has its own icon on your home screen. Always open it from that icon. After the first time, it works without internet.
+**Mac** (handy for viewing your history on a bigger screen)
+1. Open the link above in **Safari**.
+2. Click the **Share** button, then **Add to Dock**.
+
+Readings are saved separately on each device, so a Mac won't show readings logged on your phone. To move them over, export a CSV on the phone and use **Import CSV** on the Mac.
+
+Sugar Log now has its own icon on your home screen (or in your Dock). Always open it from that icon. After the first time, it works without internet.
 
 ---
 
 ## How to use it
 
+The first time you open Sugar Log, pick the units your meter shows: **mg/dL** (numbers like 98 or 145) or **mmol/L** (numbers like 5.4 or 8.1).
+
 **Log a reading**
-1. Open Sugar Log. Today's date and time are at the top.
-2. Type the number from your meter (2 or 3 digits, like 98 or 145).
-3. Tap **Log**. You'll see what was saved. Typed it wrong? Tap **Undo this entry**.
+1. Type the number from your meter.
+2. Optional: tap **Fasting**, **Before meal**, **After meal** or **Bedtime**.
+3. Logging a reading you took earlier? Tap **Change time** and pick when you took it.
+4. Tap **Log**. Typed it wrong? Tap **Undo this entry**.
+
+If a number looks unusually high or low (like 450 or 15 mg/dL), Sugar Log asks you to double-check it for a typo first.
 
 **See your history**
 - Tap **History** to see your last 5 readings.
 - Tap **Today**, **7 days**, **30 days**, **60 days** or **90 days** to see:
-  - a chart of your numbers over time, with the 70–180 target range shaded
+  - a chart of your numbers over time, with your target range shaded (tap any dot to see its value and time)
   - your average, lowest, highest, spread, and % of readings in range
-  - every reading in that period (readings outside 70–180 show in red)
+  - **Patterns**: your average in the morning, afternoon, evening and night, and for each meal tag
+  - every reading in that period (readings outside your range show in red)
 
-**Delete a reading** (a test entry or a typo)
-1. Go to **History** and find the reading (use 30, 60 or 90 days for older ones).
-2. Tap the **trash can** next to it, then **Delete**.
+**Fix or delete a reading**
+1. In **History**, tap the reading (use 30, 60 or 90 days for older ones).
+2. Change the number, the time or the meal tag and tap **Save**, or tap **Delete this reading**.
 3. To start fresh, tap **Delete all readings** at the bottom of History.
-
-**Restore readings from a backup**
-1. In History, scroll to **Your data** and tap **Import CSV**.
-2. Pick a CSV file you exported from Sugar Log before (from Files, Drive, or an email attachment you saved).
-3. Your readings come back. Readings already in the app are skipped, so importing the same file twice is safe.
 
 **Send your readings to your doctor or family**
 1. In History, pick Today, 7, 30, 60 or 90 days.
 2. Tap **Export PDF** (a printable report) or **Export CSV** (opens in Excel or Google Sheets).
 3. Your phone's share menu opens. Choose Mail, Messages, Files, Drive or Print.
 
+**Back up and restore**
+1. In History, scroll to **Your data** and tap **Back up all readings (CSV)**. Email it to yourself or save it to Files or Drive.
+2. To bring readings back (after reinstalling, or on a new phone), tap **Import CSV** and pick that file. Readings already in the app are skipped, so importing twice is safe.
+
+Sugar Log shows a small reminder in History if you haven't backed up in a while.
+
+**Settings** (the gear at the top of the main screen)
+- **Units:** switch between mg/dL and mmol/L at any time. Your readings are kept; only how they're shown changes.
+- **Target range:** the standard is 70–180 mg/dL (3.9–10.0 mmol/L). If your doctor gave you a different range, set it here.
+
 ---
 
 ## Good to know
 
-- **Readings stay on the phone you logged them on.** They don't sync between devices.
-- **Back up once a month.** Deleting the app, or clearing Safari/Chrome data, erases your readings. Export a 90-day CSV and email it to yourself; you can bring it back any time with **Import CSV**, even on a new phone.
-- **Units are mg/dL** (the standard in the US).
-- **Getting updates:** when the app is updated, close it fully and open it again.
+- **Readings stay on the device you logged them on.** They don't sync between devices.
+- **Back up once a month.** Deleting the app, or clearing Safari/Chrome data, erases your readings.
+- **Updates:** when a new version comes out, Sugar Log shows **"A new version is ready — Update"**. Tap **Update**.
+- Your version number is shown at the bottom of the main screen.
 
 ---
 
