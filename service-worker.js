@@ -1,7 +1,7 @@
 /* service-worker.js — lets the app open with no internet connection.
    Bump VERSION whenever you upload changed files. The app then shows
    "A new version is ready — Update" to anyone who has it open. */
-const VERSION = 'sugar-log-v7';
+const VERSION = 'sugar-log-v7.1';
 const FILES = [
   './',
   './index.html',

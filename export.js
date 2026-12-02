@@ -159,12 +159,20 @@
   }
 
   // ---------- Share or download ----------
+  /** A computer with a mouse/trackpad and no touch screen (e.g. a Mac):
+      save straight to Downloads instead of opening the share menu. */
+  function isComputer() {
+    try {
+      return window.matchMedia('(hover: hover) and (pointer: fine)').matches && !(navigator.maxTouchPoints > 0);
+    } catch (e) { return false; }
+  }
+
   async function deliver(f) {
     let file = null;
     try { file = new File([f.blob], f.name, { type: f.type }); } catch (e) { /* old browsers */ }
-    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (!isComputer() && file && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: f.name });
+        await navigator.share({ files: [file] });
         return 'shared';
       } catch (e) {
         if (e && e.name === 'AbortError') return 'cancelled';
@@ -178,5 +186,5 @@
     return 'downloaded';
   }
 
-  window.SugarExport = { buildCSV, buildPDF, deliver };
+  window.SugarExport = { buildCSV, buildPDF, deliver, isComputer };
 })();

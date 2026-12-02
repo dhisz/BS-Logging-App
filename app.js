@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v7';
+  const APP_VERSION = 'v7.1';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;
@@ -458,7 +458,7 @@
   // ---------- Export / backup ----------
   async function deliverFile(f, isBackup) {
     const how = await SugarExport.deliver(f);
-    if (how === 'downloaded') toast('Saved ' + f.name, 3500);
+    if (how === 'downloaded') toast('Saved to your Downloads folder: ' + f.name, 4000);
     if (isBackup && how !== 'cancelled') { SugarBackup.mark(); renderHistory(); }
     return how;
   }
