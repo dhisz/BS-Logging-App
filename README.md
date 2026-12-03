@@ -43,18 +43,27 @@ The first time you open Sugar Log, pick the units your meter shows: **mg/dL** (n
 
 If a number looks unusually high or low (like 450 or 15 mg/dL), Sugar Log asks you to double-check it for a typo first.
 
+**Log meals and activity** (optional)
+1. Tap **Add meal** or **Add activity** on the main screen.
+2. Meal: pick Breakfast, Lunch, Dinner or Snack (it guesses from the time), and optionally what you ate and the carbs. Your recent meals show as one-tap buttons.
+3. Activity: pick Walk, Run, Bike, Gym or Other, and how long (15, 30, 45, 60 minutes, or type your own).
+4. Change the time if it happened earlier, then tap **Save**.
+
+After you log an **After meal** reading, Sugar Log offers **Add what you ate?** with the time already set an hour earlier.
+
 **See your history**
 - Tap **History** to see your last 5 readings.
 - Tap **Today**, **7 days**, **30 days**, **60 days** or **90 days** to see:
   - a chart of your numbers over time, with your target range shaded (tap any dot to see its value and time)
   - your average, lowest, highest, spread, and % of readings in range
-  - **Patterns**: your average in the morning, afternoon, evening and night, and for each meal tag
-  - every reading in that period (readings outside your range show in red)
+  - meals (**M**) and activity (**A**) as markers on the chart; tap one to see what it was
+  - **Patterns**: your average in the morning, afternoon, evening and night, for each meal tag, and (once you log meals or activity) after activity vs. no recent activity and after high-carb vs. lower-carb meals
+  - everything in that period, newest first (readings outside your range show in red)
 
-**Fix or delete a reading**
-1. In **History**, tap the reading (use 30, 60 or 90 days for older ones).
-2. Change the number, the time or the meal tag and tap **Save**, or tap **Delete this reading**.
-3. To start fresh, tap **Delete all readings** at the bottom of History.
+**Fix or delete a reading, meal or activity**
+1. In **History**, tap it (use 30, 60 or 90 days for older ones).
+2. Make your change and tap **Save**, or tap **Delete**.
+3. To start fresh, tap **Delete all data** at the bottom of History.
 
 **Send your readings to your doctor or family**
 1. In History, pick Today, 7, 30, 60 or 90 days.
@@ -62,8 +71,8 @@ If a number looks unusually high or low (like 450 or 15 mg/dL), Sugar Log asks y
 3. Your phone's share menu opens. Choose Mail, Messages, Files, Drive or Print.
 
 **Back up and restore**
-1. In History, scroll to **Your data** and tap **Back up all readings (CSV)**. Email it to yourself or save it to Files or Drive.
-2. To bring readings back (after reinstalling, or on a new phone), tap **Import CSV** and pick that file. Readings already in the app are skipped, so importing twice is safe.
+1. In History, scroll to **Your data** and tap **Back up everything (CSV)**: readings, meals and activity in one file. Email it to yourself or save it to Files or Drive.
+2. To bring it all back (after reinstalling, or on a new phone), tap **Import CSV** and pick that file. Anything already in the app is skipped, so importing twice is safe.
 
 Sugar Log shows a small reminder in History if you haven't backed up in a while.
 
@@ -75,7 +84,7 @@ Sugar Log shows a small reminder in History if you haven't backed up in a while.
 
 ## Good to know
 
-- **Readings stay on the device you logged them on.** They don't sync between devices.
+- **Everything stays on the device you logged it on.** Nothing syncs between devices.
 - **Back up once a month.** Deleting the app, or clearing Safari/Chrome data, erases your readings.
 - **Updates:** when a new version comes out, Sugar Log shows **"A new version is ready — Update"**. Tap **Update**.
 - Your version number is shown at the bottom of the main screen.

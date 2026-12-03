@@ -146,5 +146,6 @@
       sign + pad(Math.trunc(off / 60)) + ':' + pad(off % 60);
   }
 
+  SugarDB.toLocalIso = toLocalIso;
   window.SugarDB = SugarDB;
 })();

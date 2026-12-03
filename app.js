@@ -3,12 +3,13 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v7.1';
+  const APP_VERSION = 'v8';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;
   const S = window.SugarSettings;
   const H = window.SugarHistory;
+  const E = window.SugarEvents;
   const DAY = 86400000;
 
   const screens = {
@@ -186,6 +187,7 @@
       $('done-when').textContent = whenText(new Date(rec.id));
       $('done-tag').hidden = !tag;
       $('done-tag').textContent = H.tagLabel(tag);
+      $('btn-add-ate').hidden = tag !== 'after';
       input.value = '';
       logTags.set('');
       resetWhen();
@@ -200,6 +202,11 @@
   });
 
   $('btn-done').addEventListener('click', () => show('main'));
+  $('btn-add-ate').addEventListener('click', () => {
+    if (!lastSaved) return;
+    // After-meal readings are usually 1–2 hours after eating: start the meal an hour earlier
+    openEventSheet({ kind: 'meal', when: new Date(lastSaved.id - 60 * 60000), thenMain: true });
+  });
 
   $('btn-undo').addEventListener('click', async () => {
     if (!lastSaved) return;
@@ -238,11 +245,168 @@
     });
   }
 
+  // ---------- Meals & activity: add / edit sheet ----------
+  /** Single-choice chips (one always picked unless allowNone). */
+  function buildPick(box, items, allowNone, onPick) {
+    box.innerHTML = '';
+    const btns = items.map(t => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.key = t.key;
+      b.textContent = t.label;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        const on = allowNone ? b.getAttribute('aria-pressed') !== 'true' : true;
+        btns.forEach(x => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', String(on));
+        if (onPick) onPick(on ? t.key : '');
+      });
+      box.appendChild(b);
+      return b;
+    });
+    return {
+      get() { const b = btns.find(x => x.getAttribute('aria-pressed') === 'true'); return b ? b.dataset.key : ''; },
+      set(k) { btns.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.key === String(k)))); }
+    };
+  }
+
+  const ev = { kind: 'meal', editing: null, typeTouched: false, thenMain: false };
+  const mealPick = buildPick($('ev-meal-types'), E.MEAL_TYPES, false, () => { ev.typeTouched = true; });
+  const actPick = buildPick($('ev-act-types'), E.ACT_TYPES, false);
+  const minPick = buildPick($('ev-mins'), [15, 30, 45, 60].map(n => ({ key: String(n), label: n + ' min' })), true,
+    k => { if (k) $('ev-min-custom').value = ''; });
+
+  function setEvKind(kind) {
+    ev.kind = kind;
+    document.querySelectorAll('#ev-form [data-kind]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.kind === kind)));
+    $('ev-meal').hidden = kind !== 'meal';
+    $('ev-act').hidden = kind !== 'activity';
+    $('ev-title').textContent = (ev.editing ? 'Edit ' : 'Add ') + (kind === 'meal' ? (ev.editing ? 'meal' : 'a meal') : 'activity');
+  }
+  document.querySelectorAll('#ev-form [data-kind]').forEach(b => b.addEventListener('click', () => setEvKind(b.dataset.kind)));
+
+  async function fillRecentMeals() {
+    const box = $('ev-recent');
+    box.innerHTML = '';
+    const list = await E.recentMeals(5);
+    $('ev-recent-wrap').hidden = !list.length;
+    list.forEach(m => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip chip-sm';
+      b.textContent = m.text + (m.carbs ? ' · ' + m.carbs + ' g' : '');
+      b.addEventListener('click', () => {
+        $('ev-text-meal').value = m.text;
+        if (m.carbs && !$('ev-carbs').value) $('ev-carbs').value = m.carbs;
+      });
+      box.appendChild(b);
+    });
+  }
+
+  /** opts: { kind, when (Date), edit (event), thenMain } */
+  function openEventSheet(opts) {
+    opts = opts || {};
+    const e = opts.edit || null;
+    ev.editing = e;
+    ev.typeTouched = !!e;
+    ev.thenMain = !!opts.thenMain;
+    const when = e ? new Date(e.id) : (opts.when || new Date());
+    $('ev-when').max = toLocalInput(new Date());
+    $('ev-when').value = toLocalInput(when);
+    $('ev-text-meal').value = e && e.kind === 'meal' ? (e.text || '') : '';
+    $('ev-text-act').value = e && e.kind === 'activity' ? (e.text || '') : '';
+    $('ev-carbs').value = e && e.carbs ? e.carbs : '';
+    mealPick.set(e && e.kind === 'meal' ? e.type : E.mealForTime(when));
+    actPick.set(e && e.kind === 'activity' ? e.type : 'walk');
+    const mins = e && e.minutes ? e.minutes : '';
+    if ([15, 30, 45, 60].includes(mins)) { minPick.set(String(mins)); $('ev-min-custom').value = ''; }
+    else { minPick.set(''); $('ev-min-custom').value = mins; }
+    $('ev-msg').textContent = '';
+    $('ev-msg').classList.remove('error');
+    $('ev-delete').hidden = !e;
+    setEvKind(e ? e.kind : (opts.kind || 'meal'));
+    fillRecentMeals();
+    $('ev-sheet').hidden = false;
+    $('ev-sheet').scrollTop = 0;
+    $('ev-form').scrollTop = 0;
+    const first = $('ev-form').querySelector(ev.kind === 'meal' ? '#ev-meal-types .chip[aria-pressed="true"]' : '#ev-act-types .chip[aria-pressed="true"]');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeEventSheet() {
+    $('ev-sheet').hidden = true;
+    ev.editing = null;
+  }
+
+  $('ev-when').addEventListener('change', () => {
+    const d = fromLocalInput($('ev-when').value);
+    if (d && !ev.typeTouched) mealPick.set(E.mealForTime(d));
+  });
+  ['ev-carbs', 'ev-min-custom'].forEach(id => $(id).addEventListener('input', () => {
+    const c = $(id).value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 3);
+    if (c !== $(id).value) $(id).value = c;
+    if (id === 'ev-min-custom' && c) minPick.set('');
+  }));
+
+  function evError(msg) { $('ev-msg').textContent = msg; $('ev-msg').classList.add('error'); }
+
+  $('ev-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const date = fromLocalInput($('ev-when').value);
+    if (!date) { evError('Pick a date and time'); return; }
+    if (ev.editing && $('ev-when').value === toLocalInput(new Date(ev.editing.id))) date.setTime(ev.editing.id);
+    if (date.getTime() > Date.now() + 60000) { evError('That time is in the future'); return; }
+    let rec;
+    if (ev.kind === 'meal') {
+      const carbs = Number($('ev-carbs').value || 0);
+      if (carbs > 400) { evError('Carbs should be 400 g or less'); return; }
+      rec = { kind: 'meal', type: mealPick.get() || 'snack', text: $('ev-text-meal').value, carbs };
+    } else {
+      const minutes = Number(minPick.get() || $('ev-min-custom').value || 0);
+      if (minutes > 600) { evError('Minutes should be 600 or less'); return; }
+      rec = { kind: 'activity', type: actPick.get() || 'other', text: $('ev-text-act').value, minutes };
+    }
+    const wasEditing = !!ev.editing;
+    if (wasEditing) await E.update(ev.editing.id, rec, date);
+    else await E.add(rec, date);
+    const thenMain = ev.thenMain;
+    closeEventSheet();
+    toast((rec.kind === 'meal' ? 'Meal' : 'Activity') + (wasEditing ? ' updated' : ' saved') + ': ' + E.summary(rec), 2600);
+    updateCount();
+    if (thenMain) show('main');
+    if (!screens.history.hidden) renderHistory();
+  });
+
+  $('ev-cancel').addEventListener('click', closeEventSheet);
+  $('ev-sheet').addEventListener('click', e => { if (e.target === $('ev-sheet')) closeEventSheet(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('ev-sheet').hidden && $('confirm').hidden) closeEventSheet();
+  });
+
+  $('ev-delete').addEventListener('click', async () => {
+    const e = ev.editing;
+    if (!e) return;
+    const ok = await askConfirm('Delete this ' + (e.kind === 'meal' ? 'meal' : 'activity') + '?',
+      E.summary(e) + (e.text ? ' (' + e.text + ')' : '') + ' on ' + whenText(new Date(e.id)) + '. This can\'t be undone.');
+    if (!ok) return;
+    await E.remove(e.id);
+    closeEventSheet();
+    toast('Entry deleted');
+    updateCount();
+    renderHistory();
+  });
+
+  $('btn-add-meal').addEventListener('click', () => openEventSheet({ kind: 'meal' }));
+  $('btn-add-act').addEventListener('click', () => openEventSheet({ kind: 'activity' }));
+
   // ---------- History ----------
   let range = 'last5';      // 'last5' | 'today' | 7 | 30 | 60 | 90
   let win = null;
   let rangeReadings = [];
   let rangeStats = null;
+  let rangeEvents = [];
+  let rangePatterns = null;
+  let allEvents = [];
   let chartTimer;
 
   const parseRange = v => (v === 'last5' || v === 'today') ? v : Number(v);
@@ -259,12 +423,46 @@
       list.appendChild(li);
       return;
     }
+    const EDIT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4Z M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
     items.forEach(r => {
       const d = new Date(r.id);
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'row-btn';
+      if (r.kind) {   // a meal or activity
+        btn.classList.add('ev-row');
+        const ic = document.createElement('span');
+        ic.className = 'ev-ic ' + (r.kind === 'meal' ? 'meal' : 'act');
+        ic.setAttribute('aria-hidden', 'true');
+        ic.textContent = r.kind === 'meal' ? 'M' : 'A';
+        const main = document.createElement('span');
+        main.className = 'ev-main';
+        const title = document.createElement('span');
+        title.className = 'ev-title';
+        title.textContent = E.summary(r);
+        main.appendChild(title);
+        if (r.text) {
+          const tx = document.createElement('span');
+          tx.className = 'ev-text';
+          tx.textContent = r.text;
+          main.appendChild(tx);
+        }
+        const when = document.createElement('span');
+        when.className = 'ev-when';
+        when.textContent = whenText(d);
+        main.appendChild(when);
+        const chev = document.createElement('span');
+        chev.className = 'chev';
+        chev.setAttribute('aria-hidden', 'true');
+        chev.innerHTML = EDIT_ICON;
+        btn.setAttribute('aria-label', 'Edit ' + E.summary(r) + (r.text ? ', ' + r.text : '') + ', ' + when.textContent);
+        btn.append(ic, main, chev);
+        btn.addEventListener('click', () => openEventSheet({ edit: r }));
+        li.appendChild(btn);
+        list.appendChild(li);
+        return;
+      }
       const val = document.createElement('span');
       val.className = 'val' + (U.isOut(r.value) ? ' out' : '');
       val.textContent = U.show(r.value) + ' ';
@@ -286,7 +484,7 @@
       const chev = document.createElement('span');
       chev.className = 'chev';
       chev.setAttribute('aria-hidden', 'true');
-      chev.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-4-4L4 16v4Z M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+      chev.innerHTML = EDIT_ICON;
       btn.setAttribute('aria-label', 'Edit reading ' + U.show(r.value) + ' ' + U.label() + ', ' + when.textContent + (r.tag ? ', ' + H.tagLabel(r.tag) : ''));
       btn.append(val, meta, chev);
       btn.addEventListener('click', () => openEditor(r));
@@ -350,11 +548,14 @@
     });
   }
 
-  function renderPatterns(readings) {
-    const p = H.patterns(readings);
+  function renderPatterns(readings, events) {
+    const p = H.patterns(readings, events);
     patternRows($('pat-time'), p.byTime);
     $('pat-tag-wrap').hidden = !p.anyTags;
     if (p.anyTags) patternRows($('pat-tag'), p.byTag);
+    $('pat-ev-wrap').hidden = !p.anyEvents;
+    if (p.anyEvents) patternRows($('pat-ev'), p.byEvent);
+    return p;
   }
 
   function renderBackupNote(all) {
@@ -374,7 +575,7 @@
 
   function drawChart() {
     if (range === 'last5' || !win || screens.history.hidden) return;
-    H.draw($('chart'), rangeReadings, win);
+    H.draw($('chart'), rangeReadings, win, allEvents);
   }
 
   async function renderHistory() {
@@ -382,25 +583,30 @@
       b.setAttribute('aria-selected', String(parseRange(b.dataset.range) === range));
     });
     const all = await SugarDB.all();
+    allEvents = await E.all();
     renderBackupNote(all);
     if (range === 'last5') {
       $('range-view').hidden = true;
       $('range-caption').textContent = all.length ? 'Your most recent readings' : '';
       $('list-title').textContent = 'Last 5 readings';
+      $('list-hint').textContent = 'Tap a reading to edit or delete it.';
       renderList(all.slice(-5).reverse());
       return;
     }
     win = H.windowFor(range);
     rangeReadings = H.inWindow(all, win);
+    rangeEvents = H.inWindow(allEvents, win);
     rangeStats = H.stats(rangeReadings);
     $('range-caption').textContent = range === 'today'
       ? 'Today, ' + fmtShort.format(new Date())
       : fmtShort.format(new Date(win.start)) + ' to today';
     $('range-view').hidden = false;
-    $('list-title').textContent = 'All readings, newest first';
+    $('list-title').textContent = rangeEvents.length ? 'Readings, meals & activity, newest first' : 'All readings, newest first';
+    $('list-hint').textContent = rangeEvents.length ? 'Tap anything to edit or delete it.' : 'Tap a reading to edit or delete it.';
+    document.querySelectorAll('.legend-ev').forEach(x => { x.hidden = !rangeEvents.length; });
     renderStats(rangeStats);
-    renderPatterns(rangeReadings);
-    renderList(rangeReadings.slice().reverse());
+    rangePatterns = renderPatterns(rangeReadings, allEvents);
+    renderList(rangeReadings.concat(rangeEvents).sort((a, b) => b.id - a.id));
     drawChart();
   }
 
@@ -432,22 +638,23 @@
       if (d < bestD) { bestD = d; best = p; }
     }
     if (!best || bestD > 34) { tip.hidden = true; sel.setAttribute('cx', -20); return; }
-    const r = best.r;
     tip.innerHTML = '';
-    const v = document.createElement('strong');
-    v.textContent = U.show(r.value) + ' ' + U.label();
-    const w = document.createElement('span');
-    w.textContent = whenText(new Date(r.id));
-    tip.append(v, w);
-    if (r.tag) {
-      const t = document.createElement('span');
-      t.textContent = H.tagLabel(r.tag);
-      tip.appendChild(t);
+    const line = (tag, text) => { const n = document.createElement(tag); n.textContent = text; tip.appendChild(n); };
+    if (best.ev) {   // meal or activity marker
+      const e = best.ev;
+      line('strong', E.summary(e));
+      if (e.text) line('span', e.text);
+      line('span', whenText(new Date(e.id)));
+    } else {
+      const r = best.r;
+      line('strong', U.show(r.value) + ' ' + U.label());
+      line('span', whenText(new Date(r.id)));
+      if (r.tag) line('span', H.tagLabel(r.tag));
     }
     tip.hidden = false;
     const tw = tip.offsetWidth, th = tip.offsetHeight;
     const left = Math.min(Math.max(best.x - tw / 2, 4), el.clientWidth - tw - 4);
-    let top = best.y - th - 12;
+    let top = best.ev ? best.y + 14 : best.y - th - 12;
     if (top < 0) top = best.y + 14;
     tip.style.left = left + 'px';
     tip.style.top = top + 'px';
@@ -464,26 +671,27 @@
   }
 
   async function doExport(kind, btn) {
-    if (!rangeReadings.length) { toast('No readings in this range to export'); return; }
+    if (!rangeReadings.length && !rangeEvents.length) { toast('Nothing in this range to export'); return; }
     let f;
     try {
       f = kind === 'csv'
-        ? SugarExport.buildCSV(rangeReadings, win)
-        : SugarExport.buildPDF(rangeReadings, win, rangeStats, H.patterns(rangeReadings));
+        ? SugarExport.buildCSV(rangeReadings, win, rangeEvents)
+        : SugarExport.buildPDF(rangeReadings, win, rangeStats, rangePatterns || H.patterns(rangeReadings, allEvents), rangeEvents);
     } catch (e) {
       toast(kind === 'pdf' ? 'PDF tool is still loading, try again in a moment' : 'Could not build the file');
       return;
     }
     btn.disabled = true;
-    try { await deliverFile(f, kind === 'csv' && range === 90); } finally { btn.disabled = false; }
+    try { await deliverFile(f, false); } finally { btn.disabled = false; }
   }
   $('btn-csv').addEventListener('click', e => doExport('csv', e.currentTarget));
   $('btn-pdf').addEventListener('click', e => doExport('pdf', e.currentTarget));
 
   async function backupAll(btn) {
     const all = await SugarDB.all();
-    if (!all.length) { toast('There are no readings to back up yet'); return; }
-    const f = SugarExport.buildCSV(all, H.windowFor('all'));
+    const evs = await E.all();
+    if (!all.length && !evs.length) { toast('There is nothing to back up yet'); return; }
+    const f = SugarExport.buildCSV(all, H.windowFor('all'), evs);
     if (btn) btn.disabled = true;
     try { await deliverFile(f, true); } finally { if (btn) btn.disabled = false; }
   }
@@ -573,13 +781,17 @@
 
   $('btn-delete-all').addEventListener('click', async () => {
     const n = await SugarDB.count();
-    if (!n) { toast('There are no readings to delete'); return; }
-    const ok = await askConfirm(n === 1 ? 'Delete your only reading?' : 'Delete all ' + n + ' readings?',
-      'Every reading on this device will be erased. This can\'t be undone. To keep a copy, tap "Back up all readings" first.', 'Delete all');
+    const m = await E.count();
+    if (!n && !m) { toast('There is nothing to delete'); return; }
+    const parts = [];
+    if (n) parts.push(n === 1 ? '1 reading' : n + ' readings');
+    if (m) parts.push(m === 1 ? '1 meal or activity' : m + ' meals & activities');
+    const ok = await askConfirm('Delete ' + parts.join(' and ') + '?',
+      'Everything on this device will be erased. This can\'t be undone. To keep a copy, tap "Back up everything" first.', 'Delete all');
     if (!ok) return;
-    const all = await SugarDB.all();
-    for (const r of all) await SugarDB.remove(r.id);
-    toast('All readings deleted');
+    for (const r of await SugarDB.all()) await SugarDB.remove(r.id);
+    for (const e of await E.all()) await E.remove(e.id);
+    toast('All data deleted');
     updateCount();
     renderHistory();
   });
@@ -598,17 +810,21 @@
     let text;
     try { text = await file.text(); } catch (err) { toast('Could not read that file', 3500); return; }
     const parsed = SugarImport.parse(text);
-    if (!parsed.readings.length) { toast('No readings found in that file', 3500); return; }
-    const existing = await SugarDB.all();
-    const fresh = SugarImport.newOnly(parsed.readings, existing);
-    const dupes = parsed.readings.length - fresh.length;
+    if (!parsed.readings.length && !parsed.events.length) { toast('No readings found in that file', 3500); return; }
+    const fresh = SugarImport.newOnly(parsed.readings, await SugarDB.all());
+    const freshEv = SugarImport.newEventsOnly(parsed.events, await E.all());
+    const dupes = (parsed.readings.length - fresh.length) + (parsed.events.length - freshEv.length);
     if (fresh.length) await SugarDB.addMany(fresh);
-    let msg = fresh.length ? 'Imported ' + fresh.length + (fresh.length === 1 ? ' reading' : ' readings') : 'Nothing new to import';
+    if (freshEv.length) await E.addMany(freshEv);
+    const got = [];
+    if (fresh.length) got.push(fresh.length + (fresh.length === 1 ? ' reading' : ' readings'));
+    if (freshEv.length) got.push(freshEv.length + (freshEv.length === 1 ? ' meal/activity' : ' meals & activities'));
+    let msg = got.length ? 'Imported ' + got.join(' and ') : 'Nothing new to import';
     if (dupes) msg += ' · ' + dupes + ' already in the app';
     if (parsed.bad) msg += ' · ' + parsed.bad + (parsed.bad === 1 ? ' row' : ' rows') + ' skipped';
     toast(msg, 5000);
     updateCount();
-    if (fresh.length && range === 'last5') range = 90;
+    if ((fresh.length || freshEv.length) && range === 'last5') range = 90;
     renderHistory();
   });
 
@@ -673,9 +889,15 @@
   // ---------- Misc ----------
   async function updateCount() {
     const n = await SugarDB.count();
-    $('saved-count').textContent = 'Sugar Log ' + APP_VERSION + ' · ' + (n === 0
-      ? 'Readings stay on this device only.'
-      : n + (n === 1 ? ' reading' : ' readings') + ' saved on this device');
+    const m = await E.count();
+    let t;
+    if (!n && !m) t = 'Readings stay on this device only.';
+    else {
+      t = n + (n === 1 ? ' reading' : ' readings');
+      if (m) t += ', ' + m + (m === 1 ? ' meal/activity' : ' meals & activities');
+      t += ' saved on this device';
+    }
+    $('saved-count').textContent = 'Sugar Log ' + APP_VERSION + ' · ' + t;
   }
 
   let toastTimer;

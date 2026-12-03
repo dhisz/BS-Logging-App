@@ -80,16 +80,58 @@
         time: find(/^time$|^time\b/),
         value: mgCol >= 0 ? mgCol : (mmolCol >= 0 ? -1 : find(/reading|glucose|sugar|value|level/)),
         mmol: mgCol >= 0 ? -1 : mmolCol,
-        tag: find(/tag|meal/)
+        tag: find(/^tag$|meal tag|^meal$/),
+        entry: find(/^entry$|^kind$/),
+        type: find(/^type$/),
+        desc: find(/description|^details$/),
+        carbs: find(/carb/),
+        mins: find(/minute/)
       };
       if (cols.value < 0 && cols.mmol < 0) cols.value = 2;
     }
 
     const now = Date.now();
     const readings = [];
+    const events = [];
     let bad = 0;
+
+    const whenOf = f => {
+      let t = NaN;
+      const ts = cols.ts >= 0 ? (f[cols.ts] || '') : '';
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(ts)) t = Date.parse(ts);
+      if (isNaN(t)) {
+        const dCell = cols.date >= 0 ? (f[cols.date] || '') : '';
+        const tCell = cols.time >= 0 ? (f[cols.time] || '') : '';
+        const d = parseDate(dCell);
+        const tm = parseTime(tCell) || parseTime(dCell.replace(/^\S+\s*/, ''));
+        if (d && tm) t = new Date(d.y, d.m - 1, d.d, tm.h, tm.mi, tm.s).getTime();
+      }
+      return (isNaN(t) || t > now + 86400000 || t < Date.UTC(2000, 0, 1)) ? NaN : t;
+    };
+
     for (let i = startRow; i < lines.length; i++) {
       const f = splitLine(lines[i], sep);
+
+      // A meal or activity row (Sugar Log v8 backups)
+      const entry = cols.entry >= 0 ? (f[cols.entry] || '').trim().toLowerCase() : '';
+      if (entry === 'meal' || entry === 'activity') {
+        const t = whenOf(f);
+        if (isNaN(t)) { bad++; continue; }
+        const kind = entry;
+        const E = window.SugarEvents;
+        const list = kind === 'meal' ? E.MEAL_TYPES : E.ACT_TYPES;
+        const tl = (cols.type >= 0 ? f[cols.type] || '' : '').trim().toLowerCase();
+        const hit = list.find(x => x.key === tl || x.label.toLowerCase() === tl);
+        const ev = { id: t, kind, type: hit ? hit.key : (kind === 'meal' ? E.mealForTime(new Date(t)) : 'other') };
+        const text = cols.desc >= 0 ? (f[cols.desc] || '').trim() : '';
+        if (text) ev.text = text;
+        const num = c => { const n = parseInt((c >= 0 ? f[c] || '' : '').replace(/\D/g, ''), 10); return n > 0 ? n : 0; };
+        if (kind === 'meal' && num(cols.carbs)) ev.carbs = Math.min(num(cols.carbs), 400);
+        if (kind === 'activity' && num(cols.mins)) ev.minutes = Math.min(num(cols.mins), 600);
+        events.push(ev);
+        continue;
+      }
+
       let value;
       if (cols.mmol >= 0) {
         value = Math.round(parseFloat((f[cols.mmol] || '').replace(',', '.').replace(/[^\d.]/g, '')) * 18);
@@ -119,7 +161,25 @@
       }
       readings.push(rec);
     }
-    return { readings, bad };
+    return { readings, events, bad };
+  }
+
+  /** Drop meals/activities already in the app (same kind, minute, type and description). */
+  function newEventsOnly(incoming, existing) {
+    const key = e => e.kind + ':' + Math.floor(e.id / 60000) + ':' + e.type + ':' + (e.text || '').toLowerCase();
+    const seen = new Set(existing.map(key));
+    const ids = new Set(existing.map(e => e.id));
+    const fresh = [];
+    for (const e of incoming) {
+      const k = key(e);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      let id = e.id;
+      while (ids.has(id)) id++;
+      ids.add(id);
+      fresh.push(Object.assign({}, e, { id }));
+    }
+    return fresh;
   }
 
   /** Drop readings already in the app (same minute and same value) or repeated in the file. */
@@ -140,5 +200,5 @@
     return fresh;
   }
 
-  window.SugarImport = { parse, newOnly };
+  window.SugarImport = { parse, newOnly, newEventsOnly };
 })();

@@ -16,19 +16,33 @@
   }
 
   // ---------- CSV (both units, so any doctor or spreadsheet can use it) ----------
-  function buildCSV(readings, win) {
+  // Quote a CSV field when it holds a comma, quote or line break.
+  const q = v => { v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+
+  /** Readings and (optionally) meals & activity, in time order, in one file.
+      Older versions of the app import the readings and simply skip the other rows. */
+  function buildCSV(readings, win, events) {
     const H = window.SugarHistory;
-    const rows = ['Date,Time,Reading (mg/dL),Reading (mmol/L),Tag,Timestamp'];
-    readings.forEach(r => {
+    const E = window.SugarEvents;
+    const rows = ['Date,Time,Reading (mg/dL),Reading (mmol/L),Tag,Timestamp,Entry,Type,Description,Carbs (g),Minutes'];
+    const all = readings.concat(events || []).sort((a, b) => a.id - b.id);
+    all.forEach(r => {
       const d = new Date(r.id);
-      rows.push([ymd(d), hm(d), r.value, (r.value / 18).toFixed(1), H.tagLabel(r.tag), r.timestamp].join(','));
+      if (r.kind) {
+        rows.push([ymd(d), hm(d), '', '', '', r.timestamp, r.kind === 'meal' ? 'Meal' : 'Activity',
+          E.typeLabel(r), q(r.text || ''), r.carbs || '', r.minutes || ''].join(','));
+      } else {
+        rows.push([ymd(d), hm(d), r.value, (r.value / 18).toFixed(1), H.tagLabel(r.tag), r.timestamp, 'Reading', '', '', '', ''].join(','));
+      }
     });
     const blob = new Blob([rows.join('\r\n') + '\r\n'], { type: 'text/csv' });
     return { blob, name: fileBase(win) + '.csv', type: 'text/csv' };
   }
 
   // ---------- PDF ----------
-  function buildPDF(readings, win, st, pat) {
+  function buildPDF(readings, win, st, pat, events) {
+    events = events || [];
+    const E = window.SugarEvents;
     const JsPDF = window.jspdf && window.jspdf.jsPDF;
     if (!JsPDF) throw new Error('PDF library not loaded yet');
     const H = window.SugarHistory;
@@ -86,12 +100,15 @@
       };
       line('Average by time of day', pat.byTime);
       if (pat.anyTags) line('Average by meal tag', pat.byTag);
+      if (pat.anyEvents) line('Food & activity', pat.byEvent);
       doc.setFontSize(7.5); doc.setTextColor(...MUTED);
-      T('Number of readings in brackets. Morning 5-11 am, afternoon 11 am-5 pm, evening 5-10 pm, night 10 pm-5 am.', M, y);
+      T('Number of readings in brackets. Morning 5-11 am, afternoon 11 am-5 pm, evening 5-10 pm, night 10 pm-5 am.' +
+        (pat.anyEvents ? ' Food & activity: readings within 3 hours after each.' : ''), M, y);
       y += 20;
     }
 
     // Chart (vector)
+    if (events.length) y += 26;   // room for the M / A markers
     const cx = M + 30, cw = PW - 2 * M - 30, ch = 180, cy = y;
     if (readings.length) {
       const ys = H.yScale(readings);
@@ -116,8 +133,26 @@
         doc.setFillColor(...(U.isOut(r.value) ? RED : TEAL));
         doc.circle(X(r.id), Y(U.num(r.value)), readings.length > 60 ? 1.8 : 2.6, 'F');
       });
+      // Meal (M) and activity (A) markers along the top of the chart
+      const rowLast = [-99, -99];
+      events.forEach(e => {
+        const x = X(e.id);
+        let row = rowLast.findIndex(lx => x - lx >= 12);
+        if (row < 0) row = rowLast.indexOf(Math.min(...rowLast));
+        rowLast[row] = x;
+        const col = e.kind === 'meal' ? [194, 65, 12] : [37, 99, 235];
+        const cyy = cy - 10 - row * 12;
+        doc.setDrawColor(...col); doc.setLineWidth(0.4); doc.setLineDashPattern([1.5, 2], 0);
+        doc.line(x, cyy + 5, x, cy + ch);
+        doc.setLineDashPattern([], 0);
+        doc.setFillColor(...col); doc.circle(x, cyy, 5, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(255, 255, 255);
+        T(e.kind === 'meal' ? 'M' : 'A', x, cyy + 2.3, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+      });
       doc.setFontSize(8); doc.setTextColor(...MUTED);
-      T('Shaded band: target ' + RT + ' ' + UL + '. Red points are outside the target.', cx, cy + ch + 30);
+      T('Shaded band: target ' + RT + ' ' + UL + '. Red points are outside the target.' +
+        (events.length ? ' M = meal, A = activity.' : ''), cx, cy + ch + 30);
     }
 
     // Table
@@ -143,7 +178,40 @@
       if (note) { doc.setTextColor(...RED); T(note, cols[4], y); }
       y += 17;
     });
-    if (!readings.length) { doc.setTextColor(...MUTED); T('No readings in this range.', M, y); }
+    if (!readings.length) { doc.setTextColor(...MUTED); T('No readings in this range.', M, y); y += 17; }
+
+    // Meals & activity table
+    if (events.length) {
+      y += 18;
+      if (y > PH - M - 60) { doc.addPage(); y = M + 10; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...TEAL);
+      T('Meals & activity', M, y); y += 20;
+      const ecols = [M, M + 120, M + 205, M + 300];
+      const eheader = () => {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK);
+        ['Date', 'Time', 'Entry', 'Details'].forEach((h, i) => T(h, ecols[i], y));
+        doc.setDrawColor(...LINE); doc.setLineWidth(0.8); doc.line(M, y + 6, PW - M, y + 6);
+        doc.setFont('helvetica', 'normal');
+        y += 22;
+      };
+      eheader();
+      events.forEach(e => {
+        if (y > PH - M - 20) { doc.addPage(); y = M + 10; eheader(); }
+        const d = new Date(e.id);
+        doc.setFontSize(10); doc.setTextColor(...INK);
+        T(fmtLong.format(d), ecols[0], y);
+        T(fmtTime.format(d), ecols[1], y);
+        T(E.typeLabel(e), ecols[2], y);
+        const det = [];
+        if (e.text) det.push(e.text);
+        if (e.carbs) det.push(e.carbs + ' g carbs');
+        if (e.minutes) det.push(e.minutes + ' min');
+        const lines = doc.splitTextToSize(det.join(', ').replace(/[\u2013\u2014]/g, '-'), PW - M - ecols[3]);
+        doc.setTextColor(...MUTED);
+        lines.slice(0, 2).forEach((ln, i) => T(ln, ecols[3], y + i * 12));
+        y += 17 + Math.max(0, Math.min(lines.length, 2) - 1) * 12;
+      });
+    }
 
     // Footer on every page
     const pages = doc.getNumberOfPages();

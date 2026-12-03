@@ -78,6 +78,11 @@
         <button id="btn-log" class="btn btn-primary" type="submit" disabled>Log</button>
       </form>
 
+      <div class="add-row">
+        <button id="btn-add-meal" class="btn btn-secondary btn-add" type="button"><span class="ev-ic meal" aria-hidden="true">M</span>Add meal</button>
+        <button id="btn-add-act" class="btn btn-secondary btn-add" type="button"><span class="ev-ic act" aria-hidden="true">A</span>Add activity</button>
+      </div>
+
       <button id="btn-history" class="btn btn-secondary" type="button">History</button>
 
       <p id="saved-count" class="footnote"></p>
@@ -94,6 +99,7 @@
         <div id="done-when" class="done-when"></div>
         <div id="done-tag" class="done-tag" hidden></div>
       </div>
+      <button id="btn-add-ate" class="btn btn-secondary btn-add" type="button" hidden><span class="ev-ic meal" aria-hidden="true">M</span>Add what you ate?</button>
       <button id="btn-undo" class="btn btn-link" type="button">Undo this entry</button>
       <button id="btn-done" class="btn btn-primary" type="button">Done</button>
     </section>
@@ -139,6 +145,8 @@
             <span><i class="sw sw-band"></i>Target <span id="legend-range">70–180</span></span>
             <span><i class="sw sw-in"></i>In range</span>
             <span><i class="sw sw-out"></i>Outside range</span>
+            <span class="legend-ev" hidden><i class="ev-ic meal sm" aria-hidden="true">M</i>Meal</span>
+            <span class="legend-ev" hidden><i class="ev-ic act sm" aria-hidden="true">A</i>Activity</span>
           </div>
         </figure>
 
@@ -151,6 +159,11 @@
             <h4 class="pat-sub">Average by meal tag</h4>
             <div id="pat-tag" class="pat-rows"></div>
           </div>
+          <div id="pat-ev-wrap" hidden>
+            <h4 class="pat-sub">Average by food &amp; activity</h4>
+            <p class="pat-key">Readings taken within 3 hours after each.</p>
+            <div id="pat-ev" class="pat-rows"></div>
+          </div>
         </section>
 
         <div class="export-row">
@@ -160,16 +173,16 @@
       </div>
 
       <h3 id="list-title" class="list-title">Readings</h3>
-      <p class="list-hint">Tap a reading to edit or delete it.</p>
+      <p class="list-hint" id="list-hint">Tap a reading to edit or delete it.</p>
       <ol id="recent-list" class="recent"></ol>
 
       <div class="data-box">
         <h3 class="list-title">Your data</h3>
-        <p class="data-help">Back up every reading as a CSV file, and restore from one later (after reinstalling, or on a new phone). Readings already in the app are skipped.</p>
-        <button id="btn-backup-all" class="btn btn-secondary" type="button">Back up all readings (CSV)</button>
+        <p class="data-help">Back up every reading, meal and activity as one CSV file, and restore from it later (after reinstalling, or on a new phone). Entries already in the app are skipped.</p>
+        <button id="btn-backup-all" class="btn btn-secondary" type="button">Back up everything (CSV)</button>
         <button id="btn-import" class="btn btn-secondary" type="button">Import CSV</button>
         <input id="import-file" type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
-        <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all readings</button>
+        <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all data</button>
       </div>
 
       <p class="support">
@@ -240,6 +253,50 @@
       </form>
     </div>
 
+    <!-- Add / edit a meal or activity -->
+    <div id="ev-sheet" class="confirm-backdrop" hidden>
+      <form id="ev-form" class="confirm-box sheet" role="dialog" aria-modal="true" aria-labelledby="ev-title" novalidate autocomplete="off">
+        <h3 id="ev-title" class="confirm-title">Add a meal</h3>
+        <div class="seg seg-2 ev-kind" role="radiogroup" aria-label="Meal or activity">
+          <button class="seg-btn" type="button" role="radio" data-kind="meal" aria-checked="true">Meal</button>
+          <button class="seg-btn" type="button" role="radio" data-kind="activity" aria-checked="false">Activity</button>
+        </div>
+
+        <div id="ev-meal">
+          <fieldset class="tags"><legend>Which meal?</legend><div class="chips chips4" id="ev-meal-types"></div></fieldset>
+          <label class="edit-label" for="ev-text-meal">What did you eat? <span class="opt">(optional)</span></label>
+          <textarea id="ev-text-meal" class="field" rows="2" maxlength="200" placeholder="e.g. Oatmeal and berries"></textarea>
+          <div id="ev-recent-wrap" hidden>
+            <span class="mini-label">Recent</span>
+            <div class="recent-chips" id="ev-recent"></div>
+          </div>
+          <label class="edit-label" for="ev-carbs">Carbs <span class="opt">(grams, optional)</span></label>
+          <input id="ev-carbs" class="field num" type="text" inputmode="numeric" maxlength="3" placeholder="0">
+        </div>
+
+        <div id="ev-act" hidden>
+          <fieldset class="tags"><legend>What kind?</legend><div class="chips chips5" id="ev-act-types"></div></fieldset>
+          <fieldset class="tags"><legend>How long?</legend>
+            <div class="mins-row">
+              <div class="chips chips4" id="ev-mins"></div>
+              <label class="mins-custom"><input id="ev-min-custom" class="field num" type="text" inputmode="numeric" maxlength="3" placeholder="–"> min</label>
+            </div>
+          </fieldset>
+          <label class="edit-label" for="ev-text-act">Note <span class="opt">(optional)</span></label>
+          <input id="ev-text-act" class="field" type="text" maxlength="200" placeholder="e.g. Brisk walk with the dog">
+        </div>
+
+        <label class="edit-label" for="ev-when">Time</label>
+        <input id="ev-when" class="field" type="datetime-local">
+        <p id="ev-msg" class="help"></p>
+        <div class="confirm-actions">
+          <button id="ev-cancel" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="ev-save" class="btn btn-primary" type="submit">Save</button>
+        </div>
+        <button id="ev-delete" class="btn btn-link btn-danger-link" type="button" hidden>Delete this entry</button>
+      </form>
+    </div>
+
     <!-- Confirm box -->
     <div id="confirm" class="confirm-backdrop" hidden>
       <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
@@ -263,6 +320,7 @@
 
   <script src="units.js"></script>
   <script src="db.js"></script>
+  <script src="events.js"></script>
   <script src="history.js"></script>
   <script src="export.js"></script>
   <script src="import.js"></script>

@@ -44,7 +44,7 @@
       return { start: s, end: now, axisStart: s, axisEnd: e, ticks, title: 'Last 7 days', fileTag: 'last-7-days' };
     }
     if (range === 'all') {
-      return { start: 0, end: now, axisStart: 0, axisEnd: now, ticks: [], title: 'All readings', fileTag: 'all-readings' };
+      return { start: 0, end: now, axisStart: 0, axisEnd: now, ticks: [], title: 'All readings', fileTag: 'backup' };
     }
     const days = Number(range);
     const s = now - days * DAY;
@@ -94,11 +94,44 @@
       return { key: b.key, label: b.label, hint: b.hint || '', n: vals.length, mean: vals.length ? vals.reduce((a, c) => a + c, 0) / vals.length : null };
     });
   }
-  function patterns(readings) {
+  /**
+   * Compare readings with what happened before them (meals & activity):
+   *  - within 3 h after starting an activity (plus its length) vs no recent activity
+   *  - within 3 h after a high-carb meal (60 g+) vs after a lower-carb meal (carbs logged)
+   */
+  function eventPatterns(readings, events) {
+    const W3 = 3 * HOUR;
+    const acts = events.filter(e => e.kind === 'activity');
+    const meals = events.filter(e => e.kind === 'meal');
+    const out = [];
+    const mk = (key, label, hint, pick) => {
+      const vals = readings.filter(pick).map(r => r.value);
+      out.push({ key, label, hint, n: vals.length, mean: vals.length ? vals.reduce((a, c) => a + c, 0) / vals.length : null });
+    };
+    if (acts.length) {
+      const afterAct = r => acts.some(a => r.id > a.id && r.id <= a.id + (a.minutes || 0) * 60000 + W3);
+      mk('act', 'After activity', '', afterAct);
+      mk('noact', 'No recent activity', '', r => !afterAct(r));
+    }
+    if (meals.some(m => m.carbs)) {
+      const HC = (window.SugarEvents && SugarEvents.HIGH_CARB) || 60;
+      const lastMeal = r => {
+        let best = null;
+        for (const m of meals) if (m.id < r.id && r.id - m.id <= W3 && (!best || m.id > best.id)) best = m;
+        return best;
+      };
+      mk('hicarb', 'High-carb meal', HC + ' g+ carbs', r => { const m = lastMeal(r); return !!(m && m.carbs >= HC); });
+      mk('locarb', 'Lower-carb meal', 'under ' + HC + ' g', r => { const m = lastMeal(r); return !!(m && m.carbs && m.carbs < HC); });
+    }
+    return out;
+  }
+
+  function patterns(readings, events) {
     const byTime = group(readings, PERIODS, (r, b) => b.test(new Date(r.id).getHours()));
     const tagBuckets = TAGS.concat([{ key: '', label: 'No tag' }]);
     const byTag = group(readings, tagBuckets, (r, b) => (r.tag || '') === b.key).filter(g => g.n > 0);
-    return { byTime, byTag, anyTags: readings.some(r => r.tag) };
+    const byEvent = events && events.length ? eventPatterns(readings, events) : [];
+    return { byTime, byTag, anyTags: readings.some(r => r.tag), byEvent, anyEvents: byEvent.some(g => g.n > 0) };
   }
 
   /** Y-axis scale in display units. */
@@ -116,20 +149,34 @@
   }
 
   /** Draw the chart into `el` at its real pixel width. Saves point positions on el._pts for tapping. */
-  function draw(el, readings, win) {
+  function draw(el, readings, win, events) {
     const W = Math.max(260, el.clientWidth || 320);
-    const H = 230;
+    events = (events || []).filter(e => e.id >= win.axisStart && e.id <= win.axisEnd);
     const m = { l: 40, r: 14, t: 12, b: 28 };
-    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const iw = W - m.l - m.r;
+    // Place meal/activity badges first: each takes the first row with room, up to 3 rows
+    const evX = t => m.l + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * iw;
+    const rowLast = [-99, -99, -99];
+    const evRows = events.map(e => {
+      const x = evX(e.id);
+      let row = rowLast.findIndex(lx => x - lx >= 20);
+      if (row < 0) row = rowLast.indexOf(Math.min(...rowLast));
+      rowLast[row] = x;
+      return row;
+    });
+    const rowsUsed = events.length ? Math.max(...evRows) + 1 : 0;
+    if (rowsUsed) m.t = 8 + rowsUsed * 21 + 8;
+    const ih = 190;
+    const H = m.t + ih + m.b;
     el._pts = [];
 
-    if (!readings.length) {
+    if (!readings.length && !events.length) {
       el.classList.remove('dense');
       el.innerHTML = '<div class="chart-empty">' + (win.title === 'Today' ? 'No readings today yet' : 'No readings in this range yet') + '</div>';
       return;
     }
 
-    const ys = yScale(readings);
+    const ys = yScale(readings.length ? readings : [{ value: U.lo() }, { value: U.hi() }]);
     const X = t => m.l + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * iw;
     const Y = v => m.t + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * ih;
     const yLo = Y(U.num(U.lo())), yHi = Y(U.num(U.hi()));
@@ -162,9 +209,20 @@
       s += `<circle class="${U.isOut(r.value) ? 'c-pt-out' : 'c-pt'}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${rad}"/>`;
       el._pts.push({ x, y, r });
     }
+    // Meal (M) and activity (A) markers along the top; close ones alternate rows
+    events.forEach((e, i) => {
+      const x = X(e.id);
+      const cy = 11 + evRows[i] * 21;
+      const cls = e.kind === 'meal' ? 'meal' : 'act';
+      s += `<line class="c-ev-line ${cls}" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${cy + 8}" y2="${m.t + ih}"/>`;
+      s += `<circle class="c-ev ${cls}" cx="${x.toFixed(1)}" cy="${cy}" r="9"/>`;
+      s += `<text class="c-ev-t" x="${x.toFixed(1)}" y="${cy + 4}" text-anchor="middle">${e.kind === 'meal' ? 'M' : 'A'}</text>`;
+      el._pts.push({ x, y: cy, ev: e });
+    });
     s += `<circle class="c-sel" r="7" cx="-20" cy="-20"/>`;
 
     el.classList.toggle('dense', readings.length > 60);
+    el.classList.toggle('has-events', events.length > 0);
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg><div class="c-tip" hidden></div>`;
   }
 
