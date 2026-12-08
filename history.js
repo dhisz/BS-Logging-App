@@ -149,7 +149,12 @@
   }
 
   /** Draw the chart into `el` at its real pixel width. Saves point positions on el._pts for tapping. */
-  function draw(el, readings, win, events) {
+  /**
+   * Draw the chart into `el` at its real pixel width.
+   * cgm (optional): CGM points [{id, v}] to draw as a soft trace BEHIND the readings.
+   */
+  function draw(el, readings, win, events, cgm) {
+    cgm = cgm || [];
     const W = Math.max(260, el.clientWidth || 320);
     events = (events || []).filter(e => e.id >= win.axisStart && e.id <= win.axisEnd);
     const m = { l: 40, r: 14, t: 12, b: 28 };
@@ -170,13 +175,14 @@
     const H = m.t + ih + m.b;
     el._pts = [];
 
-    if (!readings.length && !events.length) {
+    if (!readings.length && !events.length && !cgm.length) {
       el.classList.remove('dense');
       el.innerHTML = '<div class="chart-empty">' + (win.title === 'Today' ? 'No readings today yet' : 'No readings in this range yet') + '</div>';
       return;
     }
 
-    const ys = yScale(readings.length ? readings : [{ value: U.lo() }, { value: U.hi() }]);
+    const scaleOn = readings.concat(cgm.map(p => ({ value: p.v })));
+    const ys = yScale(scaleOn.length ? scaleOn : [{ value: U.lo() }, { value: U.hi() }]);
     const X = t => m.l + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * iw;
     const Y = v => m.t + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * ih;
     const yLo = Y(U.num(U.lo())), yHi = Y(U.num(U.hi()));
@@ -199,6 +205,7 @@
       s += `<line class="c-now" x1="${xn}" x2="${xn}" y1="${m.t}" y2="${m.t + ih}"/>`;
     }
     s += `<line class="c-axis" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
+    if (cgm.length) s += cgmTrace(cgm, X, Y);
     if (readings.length > 1) {
       const d = readings.map((r, i) => (i ? 'L' : 'M') + X(r.id).toFixed(1) + ' ' + Y(U.num(r.value)).toFixed(1)).join('');
       s += `<path class="c-line" d="${d}"/>`;
@@ -224,6 +231,49 @@
     el.classList.toggle('dense', readings.length > 60);
     el.classList.toggle('has-events', events.length > 0);
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg><div class="c-tip" hidden></div>`;
+  }
+
+  /**
+   * CGM trace: split where the sensor had no data for more than 20 minutes.
+   * Where points are denser than the screen can show (30/60/90 days), each
+   * pixel column becomes a low-to-high band instead of a jagged line.
+   */
+  function cgmTrace(pts, X, Y) {
+    const GAP = 20 * 60000;
+    const segs = [];
+    // one trace per device, so two overlapping sensors never zigzag into each other
+    const bySrc = new Map();
+    for (const p of pts) { if (!bySrc.has(p.src)) bySrc.set(p.src, []); bySrc.get(p.src).push(p); }
+    for (const list of bySrc.values()) {
+      let cur = [];
+      for (const p of list) {
+        if (cur.length && p.id - cur[cur.length - 1].id > GAP) { segs.push(cur); cur = []; }
+        cur.push(p);
+      }
+      if (cur.length) segs.push(cur);
+    }
+    let out = '';
+    for (const seg of segs) {
+      const x0 = X(seg[0].id), x1 = X(seg[seg.length - 1].id);
+      if (seg.length > Math.max(2, (x1 - x0) * 1.5)) {
+        // band: min and max per pixel column
+        const cols = new Map();
+        for (const p of seg) {
+          const px = Math.round(X(p.id)), v = U.num(p.v);
+          const c = cols.get(px);
+          if (c) { if (v < c.lo) c.lo = v; if (v > c.hi) c.hi = v; } else cols.set(px, { lo: v, hi: v });
+        }
+        const xs = [...cols.keys()].sort((a, b) => a - b);
+        const top = xs.map(x => x + ',' + Y(cols.get(x).hi).toFixed(1));
+        const bot = xs.slice().reverse().map(x => x + ',' + (Y(cols.get(x).lo) + 0.8).toFixed(1));
+        out += `<polygon class="c-cgm-band src-${seg[0].src}" points="${top.concat(bot).join(' ')}"/>`;
+      } else if (seg.length > 1) {
+        out += `<path class="c-cgm src-${seg[0].src}" d="${seg.map((p, i) => (i ? 'L' : 'M') + X(p.id).toFixed(1) + ' ' + Y(U.num(p.v)).toFixed(1)).join('')}"/>`;
+      } else {
+        out += `<circle class="c-cgm-dot" cx="${X(seg[0].id).toFixed(1)}" cy="${Y(U.num(seg[0].v)).toFixed(1)}" r="1.6"/>`;
+      }
+    }
+    return out;
   }
 
   window.SugarHistory = { TAGS, tagLabel, windowFor, inWindow, stats, patterns, yScale, draw, fmtTime, fmtDay };

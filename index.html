@@ -139,12 +139,21 @@
         <p class="units-note">Values in <span class="unit-label">mg/dL</span></p>
 
         <figure class="chart-card">
-          <figcaption class="chart-title">Readings over time <span class="chart-hint">Tap a dot for details</span></figcaption>
+          <figcaption class="chart-title">
+            <span>Readings over time <span class="chart-hint">Tap a dot for details</span></span>
+            <label class="switch" id="cgm-toggle-wrap" hidden>
+              <input type="checkbox" id="cgm-toggle" role="switch">
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+              <span class="switch-label">Show CGM</span>
+            </label>
+          </figcaption>
           <div id="chart" class="chart" role="img" aria-label="Line chart of readings over time"></div>
           <div class="legend">
             <span><i class="sw sw-band"></i>Target <span id="legend-range">70–180</span></span>
             <span><i class="sw sw-in"></i>In range</span>
             <span><i class="sw sw-out"></i>Outside range</span>
+            <span class="legend-cgm" data-src="dexcom" hidden><i class="sw sw-cgm"></i>Dexcom CGM</span>
+            <span class="legend-cgm" data-src="lingo" hidden><i class="sw sw-cgm dashed"></i>Lingo CGM</span>
             <span class="legend-ev" hidden><i class="ev-ic meal sm" aria-hidden="true">M</i>Meal</span>
             <span class="legend-ev" hidden><i class="ev-ic act sm" aria-hidden="true">A</i>Activity</span>
           </div>
@@ -182,6 +191,20 @@
         <button id="btn-backup-all" class="btn btn-secondary" type="button">Back up everything (CSV)</button>
         <button id="btn-import" class="btn btn-secondary" type="button">Import CSV</button>
         <input id="import-file" type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
+        <div class="cgm-box">
+          <h4 class="cgm-title">CGM data <span class="opt">(Dexcom or Lingo)</span></h4>
+          <p class="data-help">Adds your sensor's continuous trace behind your logged readings on the chart, when <strong>Show CGM</strong> is on. It is not used in stats, patterns, reports or backups.</p>
+          <p class="data-help" id="cgm-status">No CGM data yet.</p>
+          <details class="cgm-how">
+            <summary>Where do I get the file?</summary>
+            <p><strong>Dexcom:</strong> sign in at the Dexcom Clarity website (the phone app can't export), open any report, click the export icon, pick the dates, then <em>Export</em>.</p>
+            <p><strong>Lingo:</strong> in the Lingo app go to <em>You → Profile</em>, scroll down, tap <em>Export your glucose data</em>, then <em>Download file</em>.</p>
+            <p>Sugar Log keeps only the times and glucose values. Anything else in the file, such as your name or date of birth, is skipped.</p>
+          </details>
+          <button id="btn-cgm-import" class="btn btn-secondary" type="button">Import CGM file</button>
+          <input id="cgm-file" type="file" accept=".csv,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel" hidden>
+          <button id="btn-cgm-clear" class="btn btn-link btn-danger-link" type="button" hidden>Remove CGM data</button>
+        </div>
         <button id="btn-delete-all" class="btn btn-link btn-danger-link" type="button">Delete all data</button>
       </div>
 
@@ -321,6 +344,7 @@
   <script src="units.js"></script>
   <script src="db.js"></script>
   <script src="events.js"></script>
+  <script src="cgm.js"></script>
   <script src="history.js"></script>
   <script src="export.js"></script>
   <script src="import.js"></script>

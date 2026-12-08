@@ -76,6 +76,13 @@ After you log an **After meal** reading, Sugar Log offers **Add what you ate?** 
 
 Sugar Log shows a small reminder in History if you haven't backed up in a while.
 
+**Show your CGM trace (Dexcom or Lingo)** (optional)
+1. Download your data: **Dexcom**: sign in at the Dexcom Clarity website, open any report, click the export icon and pick the dates (the phone app can't export). **Lingo**: in the Lingo app go to **You → Profile**, scroll down, tap **Export your glucose data**, then **Download file**.
+2. In Sugar Log, go to History → **Your data** → **Import CGM file** and pick that file.
+3. Turn **Show CGM** on or off above the chart. The sensor trace appears softly behind your logged readings (Lingo dashed if you use both).
+
+CGM data is for the chart only. If **Show CGM** is on when you tap **PDF report**, the report's chart includes the trace too, with a note saying which device it came from. It is never used in your stats, patterns, tables, CSV files or backups. Sugar Log keeps only the times and glucose values from the file. Anything else (like the name and date of birth in a Dexcom export) is skipped. **Remove CGM data** clears it at any time.
+
 **Settings** (the gear at the top of the main screen)
 - **Units:** switch between mg/dL and mmol/L at any time. Your readings are kept; only how they're shown changes.
 - **Target range:** the standard is 70–180 mg/dL (3.9–10.0 mmol/L). If your doctor gave you a different range, set it here.

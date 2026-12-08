@@ -40,7 +40,13 @@
   }
 
   // ---------- PDF ----------
-  function buildPDF(readings, win, st, pat, events) {
+  /**
+   * cgm (optional): CGM points to draw behind the readings on the chart. The app
+   * passes them only when "Show CGM" is on. They are never used in the stats,
+   * patterns or tables.
+   */
+  function buildPDF(readings, win, st, pat, events, cgm) {
+    cgm = cgm || [];
     events = events || [];
     const E = window.SugarEvents;
     const JsPDF = window.jspdf && window.jspdf.jsPDF;
@@ -110,8 +116,8 @@
     // Chart (vector)
     if (events.length) y += 26;   // room for the M / A markers
     const cx = M + 30, cw = PW - 2 * M - 30, ch = 180, cy = y;
-    if (readings.length) {
-      const ys = H.yScale(readings);
+    if (readings.length || cgm.length) {
+      const ys = H.yScale(readings.concat(cgm.map(p => ({ value: p.v }))));
       const X = t => cx + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * cw;
       const Y = v => cy + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * ch;
       doc.setFillColor(224, 242, 240);
@@ -125,6 +131,43 @@
         const x = X(k.t);
         T(k.label, x, cy + ch + 14, { align: x - cx < 14 ? 'left' : (cx + cw) - x < 14 ? 'right' : 'center' });
       });
+      // CGM trace, behind the logged readings: one trace per device, broken at
+      // gaps over 20 min; where points are denser than the page, a thin
+      // low-to-high bar per 1-pt column. Lingo is dashed when both are present.
+      if (cgm.length) {
+        const GAP = 20 * 60000;
+        const bySrc = new Map();
+        cgm.forEach(p => { if (!bySrc.has(p.src)) bySrc.set(p.src, []); bySrc.get(p.src).push(p); });
+        for (const [src, list] of bySrc) {
+          const segs = [];
+          let cur = [];
+          for (const p of list) {
+            if (cur.length && p.id - cur[cur.length - 1].id > GAP) { segs.push(cur); cur = []; }
+            cur.push(p);
+          }
+          if (cur.length) segs.push(cur);
+          doc.setDrawColor(150, 136, 200);
+          doc.setLineDashPattern(src === 'lingo' && bySrc.size > 1 ? [2.5, 1.8] : [], 0);
+          for (const seg of segs) {
+            const x0 = X(seg[0].id), x1 = X(seg[seg.length - 1].id);
+            if (seg.length > Math.max(2, (x1 - x0) * 1.5)) {
+              const cols = new Map();
+              seg.forEach(p => {
+                const px = Math.round(X(p.id)), v = U.num(p.v);
+                const c = cols.get(px);
+                if (c) { c.lo = Math.min(c.lo, v); c.hi = Math.max(c.hi, v); } else cols.set(px, { lo: v, hi: v });
+              });
+              doc.setLineWidth(1);
+              for (const [px, c] of cols) doc.line(px, Y(c.hi), px, Y(c.lo) + 0.6);
+            } else {
+              doc.setLineWidth(0.9);
+              for (let i = 1; i < seg.length; i++) doc.line(X(seg[i - 1].id), Y(U.num(seg[i - 1].v)), X(seg[i].id), Y(U.num(seg[i].v)));
+            }
+          }
+        }
+        doc.setLineDashPattern([], 0);
+      }
+
       doc.setDrawColor(...TEAL); doc.setLineWidth(1.2);
       for (let i = 1; i < readings.length; i++) {
         doc.line(X(readings[i - 1].id), Y(U.num(readings[i - 1].value)), X(readings[i].id), Y(U.num(readings[i].value)));
@@ -153,10 +196,16 @@
       doc.setFontSize(8); doc.setTextColor(...MUTED);
       T('Shaded band: target ' + RT + ' ' + UL + '. Red points are outside the target.' +
         (events.length ? ' M = meal, A = activity.' : ''), cx, cy + ch + 30);
+      if (cgm.length) {
+        const names = [...new Set(cgm.map(p => p.src))].map(k => k === 'lingo' ? 'Lingo CGM' : 'Dexcom CGM');
+        const style = names.length > 1 ? ' (Lingo dashed)' : '';
+        doc.setTextColor(124, 107, 176);
+        T('Purple trace: ' + names.join(' and ') + style + '. Shown on the chart only; not used in the stats, patterns or tables.', cx, cy + ch + 42);
+      }
     }
 
     // Table
-    y = cy + ch + 56;
+    y = cy + ch + (cgm.length ? 68 : 56);
     const cols = [M, M + 120, M + 205, M + 320, M + 420];
     const header = () => {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK);

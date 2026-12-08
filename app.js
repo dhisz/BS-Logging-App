@@ -3,13 +3,14 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v8';
+  const APP_VERSION = 'v9';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;
   const S = window.SugarSettings;
   const H = window.SugarHistory;
   const E = window.SugarEvents;
+  const CGM = window.SugarCGM;
   const DAY = 86400000;
 
   const screens = {
@@ -407,7 +408,10 @@
   let rangeEvents = [];
   let rangePatterns = null;
   let allEvents = [];
+  let rangeCgm = [];        // CGM points in the chart's time window (chart only, never in stats or reports)
+  let cgmCount = 0;
   let chartTimer;
+  const cgmOn = () => S.get().cgm === true;
 
   const parseRange = v => (v === 'last5' || v === 'today') ? v : Number(v);
 
@@ -575,7 +579,20 @@
 
   function drawChart() {
     if (range === 'last5' || !win || screens.history.hidden) return;
-    H.draw($('chart'), rangeReadings, win, allEvents);
+    H.draw($('chart'), rangeReadings, win, allEvents, cgmOn() ? rangeCgm : []);
+  }
+
+  const fmtDayOnly = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+  async function renderCgmStatus() {
+    const sum = await CGM.summary();
+    cgmCount = sum.n || 0;
+    $('cgm-status').textContent = cgmCount
+      ? cgmCount.toLocaleString() + ' CGM readings from ' + sum.sources.join(' and ') + ', ' +
+        fmtDayOnly.format(new Date(sum.first)) + ' to ' + fmtDayOnly.format(new Date(sum.last))
+      : 'No CGM data yet.';
+    $('btn-cgm-clear').hidden = !cgmCount;
+    $('cgm-toggle-wrap').hidden = !cgmCount;
+    $('cgm-toggle').checked = cgmOn();
   }
 
   async function renderHistory() {
@@ -585,6 +602,7 @@
     const all = await SugarDB.all();
     allEvents = await E.all();
     renderBackupNote(all);
+    await renderCgmStatus();
     if (range === 'last5') {
       $('range-view').hidden = true;
       $('range-caption').textContent = all.length ? 'Your most recent readings' : '';
@@ -596,7 +614,8 @@
     win = H.windowFor(range);
     rangeReadings = H.inWindow(all, win);
     rangeEvents = H.inWindow(allEvents, win);
-    rangeStats = H.stats(rangeReadings);
+    rangeCgm = (cgmCount && cgmOn()) ? await CGM.range(win.axisStart, win.axisEnd) : [];
+    rangeStats = H.stats(rangeReadings);          // logged readings only: CGM never counts
     $('range-caption').textContent = range === 'today'
       ? 'Today, ' + fmtShort.format(new Date())
       : fmtShort.format(new Date(win.start)) + ' to today';
@@ -604,6 +623,8 @@
     $('list-title').textContent = rangeEvents.length ? 'Readings, meals & activity, newest first' : 'All readings, newest first';
     $('list-hint').textContent = rangeEvents.length ? 'Tap anything to edit or delete it.' : 'Tap a reading to edit or delete it.';
     document.querySelectorAll('.legend-ev').forEach(x => { x.hidden = !rangeEvents.length; });
+    const srcs = new Set(rangeCgm.map(p => p.src));
+    document.querySelectorAll('.legend-cgm').forEach(x => { x.hidden = !srcs.has(x.dataset.src); });
     renderStats(rangeStats);
     rangePatterns = renderPatterns(rangeReadings, allEvents);
     renderList(rangeReadings.concat(rangeEvents).sort((a, b) => b.id - a.id));
@@ -671,12 +692,13 @@
   }
 
   async function doExport(kind, btn) {
-    if (!rangeReadings.length && !rangeEvents.length) { toast('Nothing in this range to export'); return; }
+    if (!rangeReadings.length && !rangeEvents.length && !(kind === 'pdf' && cgmOn() && rangeCgm.length)) { toast('Nothing in this range to export'); return; }
     let f;
     try {
       f = kind === 'csv'
         ? SugarExport.buildCSV(rangeReadings, win, rangeEvents)
-        : SugarExport.buildPDF(rangeReadings, win, rangeStats, rangePatterns || H.patterns(rangeReadings, allEvents), rangeEvents);
+        : SugarExport.buildPDF(rangeReadings, win, rangeStats, rangePatterns || H.patterns(rangeReadings, allEvents), rangeEvents,
+            cgmOn() ? rangeCgm : []);   // CGM trace on the PDF chart only when "Show CGM" is on
     } catch (e) {
       toast(kind === 'pdf' ? 'PDF tool is still loading, try again in a moment' : 'Could not build the file');
       return;
@@ -782,15 +804,18 @@
   $('btn-delete-all').addEventListener('click', async () => {
     const n = await SugarDB.count();
     const m = await E.count();
-    if (!n && !m) { toast('There is nothing to delete'); return; }
+    const c = await CGM.count();
+    if (!n && !m && !c) { toast('There is nothing to delete'); return; }
     const parts = [];
     if (n) parts.push(n === 1 ? '1 reading' : n + ' readings');
     if (m) parts.push(m === 1 ? '1 meal or activity' : m + ' meals & activities');
-    const ok = await askConfirm('Delete ' + parts.join(' and ') + '?',
+    if (c) parts.push('all CGM data');
+    const ok = await askConfirm('Delete ' + (parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts.slice(-1) : parts.join(' and ')) + '?',
       'Everything on this device will be erased. This can\'t be undone. To keep a copy, tap "Back up everything" first.', 'Delete all');
     if (!ok) return;
     for (const r of await SugarDB.all()) await SugarDB.remove(r.id);
     for (const e of await E.all()) await E.remove(e.id);
+    await CGM.clear();
     toast('All data deleted');
     updateCount();
     renderHistory();
@@ -809,6 +834,10 @@
     }
     let text;
     try { text = await file.text(); } catch (err) { toast('Could not read that file', 3500); return; }
+    if (looksLikeCgm(text)) {            // a Dexcom/Lingo file: CGM data, never logged readings
+      await importCgmText(text);
+      return;
+    }
     const parsed = SugarImport.parse(text);
     if (!parsed.readings.length && !parsed.events.length) { toast('No readings found in that file', 3500); return; }
     const fresh = SugarImport.newOnly(parsed.readings, await SugarDB.all());
@@ -825,6 +854,70 @@
     toast(msg, 5000);
     updateCount();
     if ((fresh.length || freshEv.length) && range === 'last5') range = 90;
+    renderHistory();
+  });
+
+  // ---------- CGM (Dexcom / Lingo) — chart only ----------
+  $('cgm-toggle').addEventListener('change', () => {
+    S.set({ cgm: $('cgm-toggle').checked });
+    renderHistory();
+  });
+
+  $('btn-cgm-import').addEventListener('click', () => $('cgm-file').click());
+
+  $('cgm-file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (/\.(xlsx|xls|numbers|pdf|zip)$/i.test(file.name)) { toast('Please choose the .csv file from Dexcom Clarity or Lingo', 4500); return; }
+    let text;
+    try { text = await file.text(); } catch (err) { toast('Could not read that file', 3500); return; }
+    await importCgmText(text);
+  });
+
+  async function importCgmText(text) {
+    let parsed;
+    try {
+      parsed = CGM.parse(text);
+    } catch (err) {
+      toast(err && err.message ? err.message : 'Could not read that file', 4500);
+      return;
+    }
+    const btn = $('btn-cgm-import');
+    btn.disabled = true;
+    try {
+      const added = await CGM.addMany(parsed.points);
+      const name = CGM.SOURCES[parsed.src];
+      const ids = parsed.points.map(p => p.id);
+      const span = fmtDayOnly.format(new Date(Math.min(...ids))) + ' to ' + fmtDayOnly.format(new Date(Math.max(...ids)));
+      toast(added
+        ? 'Imported ' + added.toLocaleString() + ' CGM readings from ' + name + ' (' + span + ')'
+        : 'Those ' + name + ' readings are already in the app', 5000);
+      if (added) {
+        S.set({ cgm: true });                    // show what was just imported
+        if (range === 'last5') range = 7;
+        const newest = Math.max(...ids);
+        if (Date.now() - newest > 7 * DAY && range !== 90) range = 90;
+      }
+      renderHistory();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /** A Dexcom Clarity or Lingo export (checked from its first line). */
+  const looksLikeCgm = text => {
+    const first = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/)[0].toLowerCase();
+    return (first.includes('event type') && first.includes('glucose value')) || first.includes('time of glucose reading');
+  };
+
+  $('btn-cgm-clear').addEventListener('click', async () => {
+    const ok = await askConfirm('Remove all CGM data?',
+      'The ' + cgmCount.toLocaleString() + ' imported CGM readings will be removed from this device. Your logged readings, meals and activity are not affected, and you can import the files again any time.',
+      'Remove');
+    if (!ok) return;
+    await CGM.clear();
+    toast('CGM data removed');
     renderHistory();
   });
 
