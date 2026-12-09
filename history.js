@@ -135,9 +135,25 @@
   }
 
   /** Y-axis scale in display units. */
-  function yScale(readings) {
+  /**
+   * Y axis for the chart and the PDF.
+   * fit = false: the standard fixed view (at least 50–250 mg/dL / 3–14 mmol/L).
+   * fit = true ("Zoom"): just covers the readings (and CGM, if shown) plus the
+   * target band, with a little padding and finer gridlines.
+   */
+  function yScale(readings, fit) {
     const vals = readings.map(r => U.num(r.value));
     const vmin = Math.min(...vals, U.num(U.lo())), vmax = Math.max(...vals, U.num(U.hi()));
+    if (fit) {
+      const mmol = U.isMmol();
+      const pad = Math.max(mmol ? 0.3 : 5, (vmax - vmin) * 0.08);
+      const span = (vmax + pad) - (vmin - pad);
+      const steps = mmol ? [0.5, 1, 2, 5] : [5, 10, 20, 25, 50, 100];
+      const step = steps.find(st => span / st <= 7) || steps[steps.length - 1];
+      const lo = Math.max(0, Math.floor((vmin - pad) / step) * step);
+      const hi = Math.ceil((vmax + pad) / step) * step;
+      return { lo, hi, step };
+    }
     if (U.isMmol()) {
       const lo = Math.max(0, Math.min(3, Math.floor(vmin - 0.5)));
       const hi = Math.max(14, Math.ceil(vmax + 0.5));
@@ -148,12 +164,22 @@
     return { lo, hi, step: (hi - lo) > 300 ? 100 : 50 };
   }
 
+  /** Gridline values for a scale (no floating-point drift), and their labels. */
+  function yTicks(ys) {
+    const out = [], n = Math.round((ys.hi - ys.lo) / ys.step);
+    for (let i = 0; i <= n; i++) {
+      const v = +(ys.lo + i * ys.step).toFixed(2);
+      out.push({ v, label: ys.step < 1 ? v.toFixed(1) : String(v) });
+    }
+    return out;
+  }
+
   /** Draw the chart into `el` at its real pixel width. Saves point positions on el._pts for tapping. */
   /**
    * Draw the chart into `el` at its real pixel width.
    * cgm (optional): CGM points [{id, v}] to draw as a soft trace BEHIND the readings.
    */
-  function draw(el, readings, win, events, cgm) {
+  function draw(el, readings, win, events, cgm, fit) {
     cgm = cgm || [];
     const W = Math.max(260, el.clientWidth || 320);
     events = (events || []).filter(e => e.id >= win.axisStart && e.id <= win.axisEnd);
@@ -182,16 +208,16 @@
     }
 
     const scaleOn = readings.concat(cgm.map(p => ({ value: p.v })));
-    const ys = yScale(scaleOn.length ? scaleOn : [{ value: U.lo() }, { value: U.hi() }]);
+    const ys = yScale(scaleOn.length ? scaleOn : [{ value: U.lo() }, { value: U.hi() }], fit);
     const X = t => m.l + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * iw;
     const Y = v => m.t + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * ih;
     const yLo = Y(U.num(U.lo())), yHi = Y(U.num(U.hi()));
 
     let s = '';
     s += `<rect class="c-band" x="${m.l}" y="${yHi}" width="${iw}" height="${yLo - yHi}"/>`;
-    for (let v = Math.ceil(ys.lo / ys.step) * ys.step; v <= ys.hi; v += ys.step) {
+    for (const { v, label } of yTicks(ys)) {
       s += `<line class="c-grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/>`;
-      s += `<text class="c-tick" x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+      s += `<text class="c-tick" x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${label}</text>`;
     }
     const ticks = (W < 360 && win.ticks.length === 5) ? win.ticks.filter((_, i) => i % 2 === 0) : win.ticks;
     for (const k of ticks) {
@@ -276,5 +302,5 @@
     return out;
   }
 
-  window.SugarHistory = { TAGS, tagLabel, windowFor, inWindow, stats, patterns, yScale, draw, fmtTime, fmtDay };
+  window.SugarHistory = { TAGS, tagLabel, windowFor, inWindow, stats, patterns, yScale, yTicks, draw, fmtTime, fmtDay };
 })();

@@ -45,7 +45,7 @@
    * passes them only when "Show CGM" is on. They are never used in the stats,
    * patterns or tables.
    */
-  function buildPDF(readings, win, st, pat, events, cgm) {
+  function buildPDF(readings, win, st, pat, events, cgm, fit) {
     cgm = cgm || [];
     events = events || [];
     const E = window.SugarEvents;
@@ -117,15 +117,15 @@
     if (events.length) y += 26;   // room for the M / A markers
     const cx = M + 30, cw = PW - 2 * M - 30, ch = 180, cy = y;
     if (readings.length || cgm.length) {
-      const ys = H.yScale(readings.concat(cgm.map(p => ({ value: p.v }))));
+      const ys = H.yScale(readings.concat(cgm.map(p => ({ value: p.v }))), fit);
       const X = t => cx + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * cw;
       const Y = v => cy + (1 - (v - ys.lo) / (ys.hi - ys.lo)) * ch;
       doc.setFillColor(224, 242, 240);
       doc.rect(cx, Y(U.num(U.hi())), cw, Y(U.num(U.lo())) - Y(U.num(U.hi())), 'F');
       doc.setFontSize(8); doc.setTextColor(...MUTED); doc.setDrawColor(...LINE); doc.setLineWidth(0.5);
-      for (let v = Math.ceil(ys.lo / ys.step) * ys.step; v <= ys.hi; v += ys.step) {
+      for (const { v, label } of H.yTicks(ys)) {
         doc.line(cx, Y(v), cx + cw, Y(v));
-        T(String(v), cx - 6, Y(v) + 3, { align: 'right' });
+        T(label, cx - 6, Y(v) + 3, { align: 'right' });
       }
       win.ticks.forEach(k => {
         const x = X(k.t);
@@ -195,7 +195,8 @@
       });
       doc.setFontSize(8); doc.setTextColor(...MUTED);
       T('Shaded band: target ' + RT + ' ' + UL + '. Red points are outside the target.' +
-        (events.length ? ' M = meal, A = activity.' : ''), cx, cy + ch + 30);
+        (events.length ? ' M = meal, A = activity.' : '') +
+        (fit ? ' Y axis zoomed to fit the readings.' : ''), cx, cy + ch + 30);
       if (cgm.length) {
         const names = [...new Set(cgm.map(p => p.src))].map(k => k === 'lingo' ? 'Lingo CGM' : 'Dexcom CGM');
         const style = names.length > 1 ? ' (Lingo dashed)' : '';

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v9';
+  const APP_VERSION = 'v9.1';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;
@@ -412,6 +412,7 @@
   let cgmCount = 0;
   let chartTimer;
   const cgmOn = () => S.get().cgm === true;
+  const zoomOn = () => S.get().zoom === true;   // "Zoom" switch: fit the y axis to the data
 
   const parseRange = v => (v === 'last5' || v === 'today') ? v : Number(v);
 
@@ -579,7 +580,7 @@
 
   function drawChart() {
     if (range === 'last5' || !win || screens.history.hidden) return;
-    H.draw($('chart'), rangeReadings, win, allEvents, cgmOn() ? rangeCgm : []);
+    H.draw($('chart'), rangeReadings, win, allEvents, cgmOn() ? rangeCgm : [], zoomOn());
   }
 
   const fmtDayOnly = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -593,6 +594,7 @@
     $('btn-cgm-clear').hidden = !cgmCount;
     $('cgm-toggle-wrap').hidden = !cgmCount;
     $('cgm-toggle').checked = cgmOn();
+    $('zoom-toggle').checked = zoomOn();
   }
 
   async function renderHistory() {
@@ -698,7 +700,8 @@
       f = kind === 'csv'
         ? SugarExport.buildCSV(rangeReadings, win, rangeEvents)
         : SugarExport.buildPDF(rangeReadings, win, rangeStats, rangePatterns || H.patterns(rangeReadings, allEvents), rangeEvents,
-            cgmOn() ? rangeCgm : []);   // CGM trace on the PDF chart only when "Show CGM" is on
+            cgmOn() ? rangeCgm : [],   // CGM trace on the PDF chart only when "Show CGM" is on
+           zoomOn());                 // PDF chart follows the Zoom switch too
     } catch (e) {
       toast(kind === 'pdf' ? 'PDF tool is still loading, try again in a moment' : 'Could not build the file');
       return;
@@ -854,6 +857,12 @@
     toast(msg, 5000);
     updateCount();
     if ((fresh.length || freshEv.length) && range === 'last5') range = 90;
+    renderHistory();
+  });
+
+  // ---------- Zoom: fit the chart's y axis to the readings ----------
+  $('zoom-toggle').addEventListener('change', () => {
+    S.set({ zoom: $('zoom-toggle').checked });
     renderHistory();
   });
 

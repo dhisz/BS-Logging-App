@@ -141,11 +141,18 @@
         <figure class="chart-card">
           <figcaption class="chart-title">
             <span>Readings over time <span class="chart-hint">Tap a dot for details</span></span>
+            <span class="chart-switches">
+            <label class="switch switch-zoom" id="zoom-toggle-wrap">
+              <input type="checkbox" id="zoom-toggle" role="switch">
+              <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+              <span class="switch-label">Zoom</span>
+            </label>
             <label class="switch" id="cgm-toggle-wrap" hidden>
               <input type="checkbox" id="cgm-toggle" role="switch">
               <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
               <span class="switch-label">Show CGM</span>
             </label>
+            </span>
           </figcaption>
           <div id="chart" class="chart" role="img" aria-label="Line chart of readings over time"></div>
           <div class="legend">

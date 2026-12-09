@@ -76,6 +76,9 @@ After you log an **After meal** reading, Sugar Log offers **Add what you ate?** 
 
 Sugar Log shows a small reminder in History if you haven't backed up in a while.
 
+**Zoom in on your readings**
+Turn on **Zoom** above the chart and the side scale shrinks to fit your readings and target band, so small ups and downs are easier to see. Turn it off to go back to the standard 50–250 mg/dL view. The app remembers your choice, and the PDF report's chart follows it too (zoomed PDFs say so under the chart).
+
 **Show your CGM trace (Dexcom or Lingo)** (optional)
 1. Download your data: **Dexcom**: sign in at the Dexcom Clarity website, open any report, click the export icon and pick the dates (the phone app can't export). **Lingo**: in the Lingo app go to **You → Profile**, scroll down, tap **Export your glucose data**, then **Download file**.
 2. In Sugar Log, go to History → **Your data** → **Import CGM file** and pick that file.
