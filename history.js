@@ -183,7 +183,10 @@
     cgm = cgm || [];
     const W = Math.max(260, el.clientWidth || 320);
     events = (events || []).filter(e => e.id >= win.axisStart && e.id <= win.axisEnd);
-    const m = { l: 40, r: 14, t: 12, b: 28 };
+    // Carbs: meals with carbs become bars (tap for details) instead of M badges
+    const cp = carbPlan(events, win);
+    if (cp) events = events.filter(e => !(e.kind === 'meal' && e.carbs > 0));
+    const m = { l: 40, r: (cp && !cp.strip) ? 38 : 14, t: 12, b: 28 };
     const iw = W - m.l - m.r;
     // Place meal/activity badges first: each takes the first row with room, up to 3 rows
     const evX = t => m.l + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * iw;
@@ -198,10 +201,11 @@
     const rowsUsed = events.length ? Math.max(...evRows) + 1 : 0;
     if (rowsUsed) m.t = 8 + rowsUsed * 21 + 8;
     const ih = 190;
-    const H = m.t + ih + m.b;
+    const LANE = cp && cp.strip ? 70 : 0;
+    const H = m.t + ih + m.b + LANE;
     el._pts = [];
 
-    if (!readings.length && !events.length && !cgm.length) {
+    if (!readings.length && !events.length && !cgm.length && !cp) {
       el.classList.remove('dense');
       el.innerHTML = '<div class="chart-empty">' + (win.title === 'Today' ? 'No readings today yet' : 'No readings in this range yet') + '</div>';
       return;
@@ -224,13 +228,14 @@
       const x = X(k.t);
       const anchor = x - m.l < 18 ? 'start' : (m.l + iw) - x < 18 ? 'end' : 'middle';
       s += `<line class="c-axis" x1="${x}" x2="${x}" y1="${m.t + ih}" y2="${m.t + ih + 4}"/>`;
-      s += `<text class="c-tick" x="${x}" y="${H - 8}" text-anchor="${anchor}">${k.label}</text>`;
+      s += `<text class="c-tick" x="${x}" y="${H - LANE - 8}" text-anchor="${anchor}">${k.label}</text>`;
     }
     if (win.axisEnd > win.end + HOUR) {
       const xn = X(win.end);
       s += `<line class="c-now" x1="${xn}" x2="${xn}" y1="${m.t}" y2="${m.t + ih}"/>`;
     }
     s += `<line class="c-axis" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ih}" y2="${m.t + ih}"/>`;
+    if (cp) s += carbSvg(cp, X, m, ih, W, H, LANE, el._pts);
     if (cgm.length) s += cgmTrace(cgm, X, Y);
     if (readings.length > 1) {
       const d = readings.map((r, i) => (i ? 'L' : 'M') + X(r.id).toFixed(1) + ' ' + Y(U.num(r.value)).toFixed(1)).join('');
@@ -257,6 +262,132 @@
     el.classList.toggle('dense', readings.length > 60);
     el.classList.toggle('has-events', events.length > 0);
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg><div class="c-tip" hidden></div>`;
+    return cp;
+  }
+
+
+  // ---------- Carbs on the chart (v9.2) ----------
+  // Settings: carbView 'standard' | 'combined' | 'strip' | 'off'
+  //           carbScale 'auto' | 'custom', carbMaxMeal / carbMaxDay (grams)
+  const MEAL_STEPS = [30, 60, 90, 120, 150, 200, 300, 400];
+  const DAY_STEPS = [100, 150, 200, 250, 300, 400, 500, 600, 800, 1000];
+  const niceUp = (v, steps) => steps.find(x => x >= v) || Math.ceil(v / 100) * 100;
+  const dayStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+  /** Carbs per day: [{t (midnight), g, n}] in time order. */
+  function carbDays(meals) {
+    const m = new Map();
+    for (const e of meals) {
+      const k = dayStart(e.id);
+      const d = m.get(k) || { t: k, g: 0, n: 0 };
+      d.g += e.carbs; d.n++;
+      m.set(k, d);
+    }
+    return [...m.values()].sort((a, b) => a.t - b.t);
+  }
+
+  /** What to draw for this window, or null when carbs are off or none were logged. */
+  function carbPlan(events, win) {
+    const st = window.SugarSettings.get();
+    const view = st.carbView || 'standard';
+    if (view === 'off') return null;
+    const meals = (events || []).filter(e => e.kind === 'meal' && e.carbs > 0 && e.id >= win.axisStart && e.id <= win.axisEnd);
+    if (!meals.length) return null;
+    const span = (win.axisEnd - win.axisStart) / DAY;
+    const days = carbDays(meals);
+    const useDay = view === 'combined' || span > 8;     // meal bars get too thin past a week
+    const useMeal = view === 'combined' || span <= 8;
+    const unit = useDay ? 'day' : 'meal';
+    const custom = st.carbScale === 'custom' ? Number(unit === 'day' ? st.carbMaxDay : st.carbMaxMeal) : 0;
+    const max = custom > 0 ? custom
+      : useDay ? niceUp(Math.max(...days.map(d => d.g)), DAY_STEPS)
+      : niceUp(Math.max(...meals.map(e => e.carbs)), MEAL_STEPS);
+    return { view, strip: view === 'strip', meals, days, useDay, useMeal, unit, max, custom: custom > 0,
+             span, labels: span <= 1.5 };
+  }
+
+  /** Suggested fixed scale from the last 30 days of meals (for Settings). */
+  function carbSuggest(events) {
+    const since = Date.now() - 30 * DAY;
+    const meals = (events || []).filter(e => e.kind === 'meal' && e.carbs > 0 && e.id >= since);
+    if (meals.length < 3) return null;
+    const p90 = a => { const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * 0.9))]; };
+    return {
+      meal: niceUp(p90(meals.map(e => e.carbs)) * 1.2, MEAL_STEPS),
+      day: niceUp(p90(carbDays(meals).map(d => d.g)) * 1.2, DAY_STEPS),
+      n: meals.length
+    };
+  }
+
+  /** Carb scale ticks: round steps (about 4 behind the chart, 2 in the strip),
+      plus the top number when it isn't a step. Returns grams, bottom to top. */
+  function carbTicks(max, zonePx) {
+    const want = zonePx >= 60 ? 4 : 2;
+    const STEPS = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 300, 500];
+    // Prefer a step that divides the top number evenly (150 → 50, 100, 150)
+    const [lo, hi] = want === 4 ? [3, 5] : [2, 3];
+    const even = STEPS.filter(x => max % x === 0 && max / x >= lo && max / x <= hi)
+      .sort((a, b) => Math.abs(max / a - want) - Math.abs(max / b - want) || b - a);
+    const step = even[0] || STEPS.find(x => max / x <= want) || 500;
+    const out = [];
+    for (let g = step; g <= max + 0.001; g += step) out.push(g);
+    const minGap = 12 * max / zonePx;                    // keep labels 12 px apart
+    if (out[out.length - 1] !== max) {
+      if (max - out[out.length - 1] < minGap) out.pop();
+      out.push(max);
+    }
+    return out;
+  }
+
+  /** SVG for the carb bars. Bars use the bottom 40% of the chart (or their own strip). */
+  function carbSvg(p, X, m, ih, W, H, LANE, pts) {
+    const base = p.strip ? H - 8 : m.t + ih;
+    const zone = p.strip ? LANE - 24 : ih * 0.4;
+    const xr = W - m.r;
+    const Yc = g => base - (Math.min(g, p.max) / p.max) * zone;
+    const over = (x, y) => `<path class="c-carb-over" d="M${(x - 4).toFixed(1)} ${(y - 2).toFixed(1)}h8l-4 -6z"/>`;
+    const tick = (y, label) => p.strip
+      ? `<text class="c-tick c-carb-tick" x="${m.l - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end">${label}</text>`
+      : `<text class="c-tick c-carb-tick" x="${xr + 5}" y="${(y + 4).toFixed(1)}" text-anchor="start">${label}</text>`;
+    let out = '';
+    if (p.strip) {
+      out += `<line class="c-axis" x1="${m.l}" x2="${xr}" y1="${base}" y2="${base}"/>`;
+      out += `<text class="c-carb-title" x="${m.l}" y="${(base - zone - 8).toFixed(1)}">Carbs (g per ${p.unit})</text>`;
+    } else {
+      out += `<line class="c-carb-top" x1="${m.l}" x2="${xr}" y1="${Yc(p.max)}" y2="${Yc(p.max)}"/>`;
+    }
+    for (const g of carbTicks(p.max, zone)) {
+      out += tick(Yc(g), g + 'g');
+      out += p.strip
+        ? `<line class="c-carb-mark" x1="${m.l - 3}" x2="${m.l}" y1="${Yc(g).toFixed(1)}" y2="${Yc(g).toFixed(1)}"/>`
+        : `<line class="c-carb-mark" x1="${xr}" x2="${xr + 3}" y1="${Yc(g).toFixed(1)}" y2="${Yc(g).toFixed(1)}"/>`;
+    }
+    if (!p.strip) out += `<line class="c-carb-mark" x1="${xr}" x2="${xr}" y1="${Yc(p.max).toFixed(1)}" y2="${base}"/>`;
+    if (p.useDay) {
+      const cls = p.useMeal ? 'c-carb-day faint' : 'c-carb-day';
+      for (const d of p.days) {
+        const x0 = X(d.t), x1 = X(d.t + DAY), pad = Math.max(0.5, (x1 - x0) * 0.08);
+        const a = Math.max(m.l, x0 + pad), b = Math.min(xr, x1 - pad);
+        if (b <= a) continue;
+        const y = Yc(d.g);
+        out += `<rect class="${cls}" x="${a.toFixed(1)}" y="${y.toFixed(1)}" width="${(b - a).toFixed(1)}" height="${(base - y).toFixed(1)}"/>`;
+        out += `<line class="c-carb-cap" x1="${a.toFixed(1)}" x2="${b.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+        if (d.g > p.max) out += over((a + b) / 2, y);
+        if (b - a > 30 && !p.useMeal) out += `<text class="c-carb-lbl" x="${((a + b) / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle">${d.g}</text>`;
+        if (!p.useMeal) pts.push({ x: (a + b) / 2, y, day: d });
+      }
+    }
+    if (p.useMeal) {
+      const bw = p.span <= 1.5 ? 14 : p.span <= 8 ? 5 : 2;
+      for (const e of p.meals) {
+        const x = X(e.id), y = Yc(e.carbs);
+        out += `<rect class="c-carb-meal" x="${(x - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw}" height="${(base - y).toFixed(1)}" rx="${bw > 3 ? 1.5 : 0}"/>`;
+        if (e.carbs > p.max) out += over(x, y);
+        if (p.labels) out += `<text class="c-carb-lbl" x="${x.toFixed(1)}" y="${(y - (e.carbs > p.max ? 10 : 4)).toFixed(1)}" text-anchor="middle">${e.carbs}g</text>`;
+        pts.push({ x, y, ev: e });
+      }
+    }
+    return out;
   }
 
   /**
@@ -302,5 +433,5 @@
     return out;
   }
 
-  window.SugarHistory = { TAGS, tagLabel, windowFor, inWindow, stats, patterns, yScale, yTicks, draw, fmtTime, fmtDay };
+  window.SugarHistory = { TAGS, tagLabel, windowFor, inWindow, stats, patterns, yScale, yTicks, draw, fmtTime, fmtDay, carbPlan, carbSuggest, carbTicks };
 })();

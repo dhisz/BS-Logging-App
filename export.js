@@ -114,8 +114,12 @@
     }
 
     // Chart (vector)
-    if (events.length) y += 26;   // room for the M / A markers
-    const cx = M + 30, cw = PW - 2 * M - 30, ch = 180, cy = y;
+    // Carbs (v9.2): same setting as the app's chart; meals with carbs become bars instead of M badges
+    const cp = H.carbPlan(events, win);
+    const badges = cp ? events.filter(e => !(e.kind === 'meal' && e.carbs > 0)) : events;
+    const SH = cp && cp.strip ? 62 : 0;                // height of the separate carb strip
+    if (badges.length) y += 26;   // room for the M / A markers
+    const cx = M + 30, cw = PW - 2 * M - 30 - (cp && !cp.strip ? 26 : 0), ch = 180, cy = y;
     if (readings.length || cgm.length) {
       const ys = H.yScale(readings.concat(cgm.map(p => ({ value: p.v }))), fit);
       const X = t => cx + ((t - win.axisStart) / (win.axisEnd - win.axisStart)) * cw;
@@ -134,6 +138,53 @@
       // CGM trace, behind the logged readings: one trace per device, broken at
       // gaps over 20 min; where points are denser than the page, a thin
       // low-to-high bar per 1-pt column. Lingo is dashed when both are present.
+      if (cp) {
+        const base = cp.strip ? cy + ch + 22 + SH - 6 : cy + ch;
+        const zone = cp.strip ? SH - 22 : ch * 0.4;
+        const Yc = g => base - (Math.min(g, cp.max) / cp.max) * zone;
+        const xr = cx + cw;
+        const MEAL = [194, 65, 12];
+        doc.setFontSize(7); doc.setTextColor(...MEAL);
+        doc.setDrawColor(214, 128, 88); doc.setLineWidth(0.5);
+        H.carbTicks(cp.max, zone * 1.4).forEach(g => {       // PDF points ≈ 0.7 screen px
+          if (cp.strip) { T(g + 'g', cx - 6, Yc(g) + 2.5, { align: 'right' }); doc.line(cx - 2, Yc(g), cx, Yc(g)); }
+          else { T(g + 'g', xr + 4, Yc(g) + 2.5); doc.line(xr, Yc(g), xr + 2, Yc(g)); }
+        });
+        if (!cp.strip) doc.line(xr, Yc(cp.max), xr, base);
+        if (cp.strip) {
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+          T('Carbs (g per ' + cp.unit + ')', cx, base - zone - 6);
+          doc.setFont('helvetica', 'normal');
+          doc.setDrawColor(...LINE); doc.setLineWidth(0.5); doc.line(cx, base, xr, base);
+        } else {
+          doc.setDrawColor(236, 190, 168); doc.setLineWidth(0.4); doc.setLineDashPattern([1.5, 2], 0);
+          doc.line(cx, Yc(cp.max), xr, Yc(cp.max)); doc.setLineDashPattern([], 0);
+        }
+        const over = (x, yy) => { doc.setFillColor(...MEAL); doc.triangle(x - 3, yy - 1.5, x + 3, yy - 1.5, x, yy - 6, 'F'); };
+        if (cp.useDay) {
+          cp.days.forEach(d => {
+            const x0 = X(d.t), x1 = X(d.t + 86400000), pad = Math.max(0.3, (x1 - x0) * 0.08);
+            const a = Math.max(cx, x0 + pad), b = Math.min(xr, x1 - pad);
+            if (b <= a) return;
+            const yy = Yc(d.g);
+            doc.setFillColor(...(cp.useMeal ? [251, 237, 229] : [246, 218, 202]));
+            doc.rect(a, yy, b - a, base - yy, 'F');
+            doc.setDrawColor(214, 128, 88); doc.setLineWidth(0.8); doc.line(a, yy, b, yy);
+            if (d.g > cp.max) over((a + b) / 2, yy);
+            if (b - a > 18 && !cp.useMeal) { doc.setFontSize(6.5); doc.setTextColor(...MEAL); T(String(d.g), (a + b) / 2, yy - 2.5, { align: 'center' }); }
+          });
+        }
+        if (cp.useMeal) {
+          const bw = cp.span <= 1.5 ? 8 : cp.span <= 8 ? 3 : 1.2;
+          cp.meals.forEach(e => {
+            const x = X(e.id), yy = Yc(e.carbs);
+            doc.setFillColor(238, 176, 146);
+            doc.rect(x - bw / 2, yy, bw, base - yy, 'F');
+            if (e.carbs > cp.max) over(x, yy);
+            if (cp.labels) { doc.setFontSize(6.5); doc.setTextColor(...MEAL); T(e.carbs + 'g', x, yy - (e.carbs > cp.max ? 7 : 2.5), { align: 'center' }); }
+          });
+        }
+      }
       if (cgm.length) {
         const GAP = 20 * 60000;
         const bySrc = new Map();
@@ -178,7 +229,7 @@
       });
       // Meal (M) and activity (A) markers along the top of the chart
       const rowLast = [-99, -99];
-      events.forEach(e => {
+      badges.forEach(e => {
         const x = X(e.id);
         let row = rowLast.findIndex(lx => x - lx >= 12);
         if (row < 0) row = rowLast.indexOf(Math.min(...rowLast));
@@ -194,19 +245,29 @@
         doc.setFont('helvetica', 'normal');
       });
       doc.setFontSize(8); doc.setTextColor(...MUTED);
+      const ny = cy + ch + 30 + SH;
       T('Shaded band: target ' + RT + ' ' + UL + '. Red points are outside the target.' +
-        (events.length ? ' M = meal, A = activity.' : '') +
-        (fit ? ' Y axis zoomed to fit the readings.' : ''), cx, cy + ch + 30);
+        (badges.some(e => e.kind === 'meal') ? ' M = meal' + (badges.some(e => e.kind === 'activity') ? ', A = activity.' : '.') : badges.length ? ' A = activity.' : '') +
+        (fit ? ' Y axis zoomed to fit the readings.' : ''), cx, ny);
+      let nl = ny;
+      if (cp) {
+        nl += 12;
+        doc.setTextColor(194, 65, 12);
+        T('Orange bars: carbs per ' + cp.unit + (cp.view === 'combined' ? ' (faint) with each meal inside' : '') +
+          (cp.strip ? ', in the strip below the chart' : ', on the right-hand scale') +
+          (cp.custom ? ' (fixed scale, top ' + cp.max + ' g; taller bars marked with a triangle).' : '.'), cx, nl);
+      }
       if (cgm.length) {
+        nl += 12;
         const names = [...new Set(cgm.map(p => p.src))].map(k => k === 'lingo' ? 'Lingo CGM' : 'Dexcom CGM');
         const style = names.length > 1 ? ' (Lingo dashed)' : '';
         doc.setTextColor(124, 107, 176);
-        T('Purple trace: ' + names.join(' and ') + style + '. Shown on the chart only; not used in the stats, patterns or tables.', cx, cy + ch + 42);
+        T('Purple trace: ' + names.join(' and ') + style + '. Shown on the chart only; not used in the stats, patterns or tables.', cx, nl);
       }
     }
 
     // Table
-    y = cy + ch + (cgm.length ? 68 : 56);
+    y = cy + ch + SH + (cgm.length ? 68 : 56) + (cp ? 12 : 0);
     const cols = [M, M + 120, M + 205, M + 320, M + 420];
     const header = () => {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK);

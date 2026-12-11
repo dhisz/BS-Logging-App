@@ -161,6 +161,7 @@
             <span><i class="sw sw-out"></i>Outside range</span>
             <span class="legend-cgm" data-src="dexcom" hidden><i class="sw sw-cgm"></i>Dexcom CGM</span>
             <span class="legend-cgm" data-src="lingo" hidden><i class="sw sw-cgm dashed"></i>Lingo CGM</span>
+            <span class="legend-carb" hidden><i class="sw sw-carb"></i><span id="legend-carb-text">Carbs</span></span>
             <span class="legend-ev" hidden><i class="ev-ic meal sm" aria-hidden="true">M</i>Meal</span>
             <span class="legend-ev" hidden><i class="ev-ic act sm" aria-hidden="true">A</i>Activity</span>
           </div>
@@ -251,12 +252,207 @@
         <button id="btn-range-reset" class="btn btn-link" type="button">Reset to standard (70–180 mg/dL)</button>
       </section>
 
+      <section class="card" id="carb-card">
+        <h3 class="card-title">Carbs on the chart</h3>
+        <p class="card-help">Carbs you log with meals show as orange bars on the History chart, with their own scale on the right. Your readings stay the main focus.</p>
+        <div class="opt-list" role="radiogroup" aria-label="How to show carbs">
+          <button class="opt" type="button" role="radio" data-carb-view="standard" aria-checked="true">
+            <span class="opt-main">Standard <span class="rec">Recommended</span></span>
+            <span class="opt-sub">Bars behind your readings: each meal on Today and 7 days, each day's total on 30, 60 and 90 days.</span>
+          </button>
+          <button class="opt" type="button" role="radio" data-carb-view="combined" aria-checked="false">
+            <span class="opt-main">Day total with meals</span>
+            <span class="opt-sub">A faint bar for each day's total with that day's meals inside it. Shows how a day adds up, but it's busier.</span>
+          </button>
+          <button class="opt" type="button" role="radio" data-carb-view="strip" aria-checked="false">
+            <span class="opt-main">Separate strip</span>
+            <span class="opt-sub">Carbs in their own small chart under the readings. Easiest to read if bars behind the readings feel crowded.</span>
+          </button>
+          <button class="opt" type="button" role="radio" data-carb-view="off" aria-checked="false">
+            <span class="opt-main">Off</span>
+            <span class="opt-sub">No carb bars. Meals show as M badges, as before.</span>
+          </button>
+        </div>
+
+        <div id="carb-scale-box">
+          <h4 class="card-sub">Carb scale</h4>
+          <div class="seg seg-2" role="radiogroup" aria-label="Carb scale">
+            <button class="seg-btn" type="button" role="radio" data-carb-scale="auto" aria-checked="true">Auto</button>
+            <button class="seg-btn" type="button" role="radio" data-carb-scale="custom" aria-checked="false">Set my own</button>
+          </div>
+          <p id="carb-scale-help" class="card-help"></p>
+          <div id="carb-scale-custom" hidden>
+            <div class="range-inputs">
+              <label>Per meal<input id="set-cmeal" class="field num" type="text" inputmode="numeric" maxlength="3"></label>
+              <span class="unit">g</span>
+              <label>Per day<input id="set-cday" class="field num" type="text" inputmode="numeric" maxlength="4"></label>
+              <span class="unit">g</span>
+            </div>
+            <p id="carb-suggest" class="card-help carb-suggest"></p>
+            <button id="btn-carb-use" class="btn btn-link carb-use" type="button" hidden>Use these numbers</button>
+            <p id="carb-msg" class="help"></p>
+            <button id="btn-carb-save" class="btn btn-primary" type="button">Save scale</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3 class="card-title">How to use Sugar Log</h3>
+        <p class="card-help">Simple steps for logging, history, meals, carbs, CGM and backups.</p>
+        <button id="btn-open-help" class="btn btn-secondary" type="button">Open instructions</button>
+      </section>
+
       <section class="card about">
         <h3 class="card-title">About</h3>
         <p class="card-help"><strong>Sugar Log <span class="app-version"></span></strong>. Free, with no ads or tracking. Your readings are stored only on this device.</p>
         <p class="card-help">A personal logbook, not medical advice.</p>
         <p class="card-help"><a href="https://ko-fi.com/dhisz" target="_blank" rel="noopener noreferrer">Support Sugar Log on Ko-fi</a></p>
       </section>
+    </section>
+
+    <!-- Screen 5: How to use -->
+    <section id="screen-help" class="screen" aria-labelledby="help-title" hidden>
+      <header class="top">
+        <button id="btn-help-back" class="btn-back" type="button" aria-label="Back to Settings">&#8249; Settings</button>
+        <h2 id="help-title" class="brand" tabindex="-1">How to use</h2>
+      </header>
+      <p class="help-intro">Tap a topic to open it.</p>
+
+      <div class="help-list">
+        <details class="help-item">
+          <summary>Log a reading</summary>
+          <div class="help-body">
+            <ol>
+              <li>Type the number from your meter.</li>
+              <li>Tap <strong>Log</strong>. You'll see what was saved.</li>
+              <li>Tap <strong>Done</strong> to go back.</li>
+            </ol>
+            <p class="tip">Optional: tap <strong>Fasting</strong>, <strong>Before meal</strong>, <strong>After meal</strong> or <strong>Bedtime</strong> before you tap Log. Took the reading earlier? Tap <strong>Change time</strong>.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Fix a mistake</summary>
+          <div class="help-body">
+            <ul>
+              <li><strong>Right after logging:</strong> tap <strong>Undo this entry</strong>.</li>
+              <li><strong>Later:</strong> open <strong>History</strong>, tap the reading, then change it or tap <strong>Delete this reading</strong>.</li>
+              <li>Meals and activities work the same way: tap them in History to edit or delete.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>See your history</summary>
+          <div class="help-body">
+            <ol>
+              <li>Tap <strong>History</strong> on the main screen.</li>
+              <li>Pick <strong>Last 5</strong>, <strong>Today</strong>, or <strong>7</strong>, <strong>30</strong>, <strong>60</strong> or <strong>90 days</strong>.</li>
+            </ol>
+            <p class="tip">You'll see your average, lowest, highest and % in range, a chart (tap a dot for details), and patterns by time of day. Readings outside your target range show in red.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Add a meal or activity</summary>
+          <div class="help-body">
+            <p>This is optional. You never need it to log a reading.</p>
+            <ol>
+              <li>On the main screen, tap <strong>Add meal</strong> or <strong>Add activity</strong>.</li>
+              <li>Meal: pick Breakfast, Lunch, Dinner or Snack. Type what you ate and the carbs if you like.</li>
+              <li>Activity: pick the kind and how many minutes.</li>
+              <li>Tap <strong>Save</strong>.</li>
+            </ol>
+            <p class="tip">After an <strong>After meal</strong> reading, you can tap <strong>Add what you ate?</strong>. Meals you've had before show under <strong>Recent</strong> so you can tap them again.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Count carbs for a meal</summary>
+          <div class="help-body">
+            <ol>
+              <li>In <strong>Add meal</strong>, tap <strong>Count carbs for me</strong>.</li>
+              <li>Type the food name and the <strong>carbs per serving</strong> from the label.</li>
+              <li>Set how many <strong>servings</strong> you ate (tap ½, 1, 1½ or 2, or type a number).</li>
+              <li>Tap <strong>Add to meal</strong>. Repeat for each food.</li>
+              <li>The <strong>Meal total</strong> goes into the Carbs box. Tap <strong>Save</strong>.</li>
+            </ol>
+            <p class="tip">Foods you add are kept under <strong>My foods</strong>, so next time just tap them. Use <strong>−</strong> and <strong>+</strong> to change servings, or <strong>✕</strong> to take a food out. To remove a food from My foods, tap <strong>Edit</strong>, then tap the food.</p>
+            <p class="tip"><strong>Net carbs:</strong> tick <strong>Subtract fiber</strong> to take fiber away from each food. Ask your doctor or dietitian which way to count.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Carbs on the chart</summary>
+          <div class="help-body">
+            <p>When you log carbs with a meal, History shows them as orange bars behind your readings, with their own scale on the right.</p>
+            <ul>
+              <li><strong>Today and 7 days:</strong> one bar for each meal.</li>
+              <li><strong>30, 60 and 90 days:</strong> one bar for each day's total.</li>
+              <li>Tap a bar to see the meal or the day's total.</li>
+            </ul>
+            <p class="tip">To change how carbs look, open <strong>Settings</strong> → <strong>Carbs on the chart</strong>. Pick <strong>Standard</strong> (recommended), <strong>Day total with meals</strong>, <strong>Separate strip</strong> or <strong>Off</strong>. Under <strong>Carb scale</strong>, choose <strong>Auto</strong>, or <strong>Set my own</strong> top numbers so weeks are easy to compare. Sugar Log suggests numbers from your last 30 days. The PDF report's chart follows these settings.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Zoom and CGM on the chart</summary>
+          <div class="help-body">
+            <ul>
+              <li><strong>Zoom:</strong> turn it on above the chart to fit the side scale to your readings, so small ups and downs are easier to see.</li>
+              <li><strong>CGM:</strong> in History → <strong>Your data</strong>, tap <strong>Import CGM file</strong> and pick your Dexcom or Lingo export. Then turn <strong>Show CGM</strong> on or off above the chart.</li>
+            </ul>
+            <p class="tip">CGM data is shown on the chart only. It is never used in your stats, tables or backups.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Send readings to your doctor</summary>
+          <div class="help-body">
+            <ol>
+              <li>Open <strong>History</strong> and pick <strong>30</strong>, <strong>60</strong> or <strong>90 days</strong>.</li>
+              <li>Tap <strong>Export PDF</strong> (a printable report) or <strong>Export CSV</strong> (for Excel or Google Sheets).</li>
+              <li>Choose Mail, Messages, Files, Drive or Print.</li>
+            </ol>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Back up your data</summary>
+          <div class="help-body">
+            <p>Your readings are saved only on this phone. Deleting the app or clearing Safari/Chrome data erases them.</p>
+            <ol>
+              <li>Open <strong>History</strong> and scroll to <strong>Your data</strong>.</li>
+              <li>Tap <strong>Back up everything (CSV)</strong> and email the file to yourself.</li>
+            </ol>
+            <p class="tip">To restore (or move to a new phone), tap <strong>Import CSV</strong> and pick that file. Do this about once a month. Your My foods list is not part of the backup.</p>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Units and target range</summary>
+          <div class="help-body">
+            <ul>
+              <li><strong>Units:</strong> pick mg/dL or mmol/L in Settings to match your meter.</li>
+              <li><strong>Target range:</strong> set your low and high in Settings, then tap <strong>Save range</strong>. Ask your doctor what range is right for you.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="help-item">
+          <summary>Install and updates</summary>
+          <div class="help-body">
+            <ul>
+              <li><strong>iPhone:</strong> in Safari, tap Share, then <strong>Add to Home Screen</strong>.</li>
+              <li><strong>Android:</strong> in Chrome, tap ⋮, then <strong>Install app</strong>.</li>
+              <li>Always open Sugar Log from its home screen icon. It works without internet.</li>
+              <li>When you see <strong>A new version is ready</strong>, tap <strong>Update</strong>.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+
+      <p class="footnote">Sugar Log is a personal logbook, not medical advice.</p>
     </section>
 
     <!-- Edit a reading -->
@@ -301,7 +497,45 @@
             <div class="recent-chips" id="ev-recent"></div>
           </div>
           <label class="edit-label" for="ev-carbs">Carbs <span class="opt">(grams, optional)</span></label>
-          <input id="ev-carbs" class="field num" type="text" inputmode="numeric" maxlength="3" placeholder="0">
+          <div class="carbs-row">
+            <input id="ev-carbs" class="field num" type="text" inputmode="numeric" maxlength="3" placeholder="0">
+            <button id="cc-toggle" class="link-btn" type="button" aria-expanded="false" aria-controls="cc">Count carbs for me</button>
+          </div>
+
+          <!-- Carb counter: add foods one at a time, the total goes in the Carbs box -->
+          <div id="cc" class="cc" hidden>
+            <div id="cc-foods-wrap" hidden>
+              <div class="cc-head">
+                <span class="mini-label">My foods <span class="opt">(tap to add)</span></span>
+                <button id="cc-manage" class="link-btn link-sm" type="button" aria-pressed="false">Edit</button>
+              </div>
+              <div class="recent-chips" id="cc-foods"></div>
+            </div>
+
+            <span class="mini-label">Add a food</span>
+            <label class="sr-only" for="cc-name">Food name</label>
+            <input id="cc-name" class="field" type="text" maxlength="60" placeholder="Food, e.g. Toast (optional)">
+            <div class="cc-grid">
+              <label>Carbs per serving
+                <span class="cc-unit"><input id="cc-per" class="field num" type="text" inputmode="decimal" maxlength="5" placeholder="0"> g</span>
+              </label>
+              <label>Servings
+                <input id="cc-serv" class="field num" type="text" inputmode="decimal" maxlength="4" value="1">
+              </label>
+            </div>
+            <div class="chips chips4 cc-serv-chips" id="cc-serv-chips"></div>
+            <label id="cc-fiber-wrap" class="cc-fiber" hidden>Fiber per serving
+              <span class="cc-unit"><input id="cc-fiber" class="field num" type="text" inputmode="decimal" maxlength="5" placeholder="0"> g</span>
+            </label>
+            <label class="cc-check"><input id="cc-remember" type="checkbox" checked> Save to My foods</label>
+            <p id="cc-msg" class="help"></p>
+            <button id="cc-add" class="btn btn-secondary" type="button">Add to meal</button>
+
+            <ul id="cc-items" class="cc-items" aria-label="Foods in this meal"></ul>
+            <div class="cc-total"><span>Meal total</span><strong id="cc-total">0 g</strong></div>
+            <label class="cc-check"><input id="cc-net" type="checkbox"> Subtract fiber (net carbs)</label>
+            <p class="cc-note">The total goes into the Carbs box above. Check the food's label for carbs per serving.</p>
+          </div>
         </div>
 
         <div id="ev-act" hidden>
@@ -352,6 +586,7 @@
   <script src="db.js"></script>
   <script src="events.js"></script>
   <script src="cgm.js"></script>
+  <script src="foods.js"></script>
   <script src="history.js"></script>
   <script src="export.js"></script>
   <script src="import.js"></script>

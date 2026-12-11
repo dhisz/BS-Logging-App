@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v9.1';
+  const APP_VERSION = 'v9.2';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;
@@ -18,7 +18,8 @@
     main: $('screen-main'),
     done: $('screen-done'),
     history: $('screen-history'),
-    settings: $('screen-settings')
+    settings: $('screen-settings'),
+    help: $('screen-help')
   };
 
   const input = $('reading');
@@ -327,6 +328,7 @@
     $('ev-msg').classList.remove('error');
     $('ev-delete').hidden = !e;
     setEvKind(e ? e.kind : (opts.kind || 'meal'));
+    ccReset();
     fillRecentMeals();
     $('ev-sheet').hidden = false;
     $('ev-sheet').scrollTop = 0;
@@ -347,6 +349,190 @@
     const c = $(id).value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 3);
     if (c !== $(id).value) $(id).value = c;
     if (id === 'ev-min-custom' && c) minPick.set('');
+  }));
+
+  // ---------- Carb counter (inside Add meal) ----------
+  // Add foods one at a time; the meal total is written into the Carbs box.
+  // Only the total and the food names are saved with the meal.
+  const F = window.SugarFoods;
+  const cc = { items: [], autoText: '', manage: false };
+  const SERV = [{ key: '0.5', label: '½' }, { key: '1', label: '1' }, { key: '1.5', label: '1½' }, { key: '2', label: '2' }];
+  const servPick = buildPick($('cc-serv-chips'), SERV, true, k => { if (k) $('cc-serv').value = k; });
+  const fmtG = n => (Math.round(n * 10) / 10) + ' g';
+  const fmtServ = n => ({ 0.5: '½', 1.5: '1½', 2.5: '2½' })[n] || String(n);
+  /** "12.5" / "12,5" → 12.5 (or NaN) */
+  const dec = v => parseFloat(String(v).replace(',', '.'));
+
+  function ccMsg(msg, isErr) {
+    $('cc-msg').textContent = msg || '';
+    $('cc-msg').classList.toggle('error', !!isErr);
+  }
+
+  function ccRenderFoods() {
+    const box = $('cc-foods');
+    box.innerHTML = '';
+    const foods = F.all();
+    $('cc-foods-wrap').hidden = !foods.length;
+    if (!foods.length) { cc.manage = false; }
+    $('cc-manage').textContent = cc.manage ? 'Done' : 'Edit';
+    $('cc-manage').setAttribute('aria-pressed', String(cc.manage));
+    foods.forEach(f => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip chip-sm' + (cc.manage ? ' chip-del' : '');
+      b.textContent = (cc.manage ? '✕ ' : '') + f.name + ' · ' + fmtG(f.carbs);
+      b.setAttribute('aria-label', cc.manage ? 'Remove ' + f.name + ' from My foods' : 'Add ' + f.name + ', ' + fmtG(f.carbs) + ' carbs per serving');
+      b.addEventListener('click', () => {
+        if (cc.manage) { F.remove(f.name); ccRenderFoods(); return; }
+        // Same food again: one more serving
+        const have = cc.items.find(i => !i.base && i.name.toLowerCase() === f.name.toLowerCase() && i.carbs === f.carbs);
+        if (have) have.servings = F.r1(have.servings + 1);
+        else cc.items.push({ name: f.name, carbs: f.carbs, fiber: f.fiber || 0, servings: 1 });
+        F.touch(f.name);
+        ccRender();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function ccTotal() {
+    const net = $('cc-net').checked;
+    return cc.items.reduce((s, i) => s + F.itemCarbs(i, net), 0);
+  }
+
+  function ccRender() {
+    const net = $('cc-net').checked;
+    const list = $('cc-items');
+    list.innerHTML = '';
+    cc.items.forEach((it, idx) => {
+      const li = document.createElement('li');
+      li.className = 'cc-item';
+      const name = document.createElement('div');
+      name.className = 'cc-item-name';
+      const fib = net && it.fiber ? ' − ' + fmtG(it.fiber) + ' fiber' : '';
+      name.innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.textContent = it.name || 'Food';
+      const sub = document.createElement('span');
+      sub.textContent = it.base ? 'Already in the Carbs box' : fmtServ(it.servings) + ' × ' + fmtG(it.carbs) + fib;
+      name.append(strong, sub);
+      li.appendChild(name);
+
+      if (!it.base) {
+        const step = (d, label, txt) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'cc-step';
+          b.textContent = txt;
+          b.setAttribute('aria-label', label + ' ' + (it.name || 'food'));
+          b.addEventListener('click', () => {
+            const n = F.r1(it.servings + d);
+            if (n <= 0) cc.items.splice(idx, 1); else it.servings = n;
+            ccRender();
+          });
+          return b;
+        };
+        li.append(step(-0.5, 'Half a serving less of', '−'), step(0.5, 'Half a serving more of', '+'));
+      }
+      const g = document.createElement('span');
+      g.className = 'cc-item-g';
+      g.textContent = fmtG(F.itemCarbs(it, net));
+      li.appendChild(g);
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'cc-step cc-x';
+      x.textContent = '✕';
+      x.setAttribute('aria-label', 'Remove ' + (it.name || 'food') + ' from this meal');
+      x.addEventListener('click', () => { cc.items.splice(idx, 1); ccRender(); });
+      li.appendChild(x);
+      list.appendChild(li);
+    });
+
+    const total = ccTotal();
+    $('cc-total').textContent = fmtG(total);
+    // Write the total into the Carbs box (whole grams, like the rest of the app)
+    if (cc.items.length) { $('ev-carbs').value = Math.round(total) || ''; cc.wrote = true; }
+    else if (cc.wrote) { $('ev-carbs').value = ''; cc.wrote = false; }
+    // Fill "What did you eat?" with the food names, unless the user wrote their own
+    const names = cc.items.filter(i => !i.base && i.name).map(i => i.name).join(', ').slice(0, 200);
+    const t = $('ev-text-meal');
+    if (!t.value.trim() || t.value === cc.autoText) { t.value = names; cc.autoText = names; }
+  }
+
+  function ccReset() {
+    cc.items = [];
+    cc.autoText = '';
+    cc.manage = false;
+    cc.wrote = false;
+    $('cc').hidden = true;
+    $('cc-toggle').setAttribute('aria-expanded', 'false');
+    $('cc-toggle').textContent = 'Count carbs for me';
+    ccClearForm();
+    $('cc-net').checked = F.getNet();
+    $('cc-fiber-wrap').hidden = !$('cc-net').checked;
+    ccMsg('');
+  }
+  function ccClearForm() {
+    $('cc-name').value = '';
+    $('cc-per').value = '';
+    $('cc-fiber').value = '';
+    $('cc-serv').value = '1';
+    servPick.set('1');
+  }
+
+  $('cc-toggle').addEventListener('click', () => {
+    const open = $('cc').hidden;
+    $('cc').hidden = !open;
+    $('cc-toggle').setAttribute('aria-expanded', String(open));
+    $('cc-toggle').textContent = open ? 'Hide carb counter' : 'Count carbs for me';
+    if (open) {
+      // Keep a number already typed in the Carbs box as the first line
+      const already = Number($('ev-carbs').value || 0);
+      if (already && !cc.items.length) cc.items.push({ name: 'Carbs entered', carbs: already, servings: 1, base: true });
+      ccRenderFoods();
+      ccRender();
+      setTimeout(() => $('cc-name').focus({ preventScroll: true }), 30);
+      $('cc').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  });
+
+  ['cc-name', 'cc-per', 'cc-fiber', 'cc-serv'].forEach(id => $(id).addEventListener('input', () => { if ($('cc-msg').classList.contains('error')) ccMsg(''); }));
+  ['cc-per', 'cc-fiber', 'cc-serv'].forEach(id => $(id).addEventListener('input', () => {
+    const c = $(id).value.replace(',', '.').replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+    if (c !== $(id).value) $(id).value = c;
+    if (id === 'cc-serv') servPick.set(SERV.some(s => s.key === c) ? c : '');
+  }));
+
+  $('cc-net').addEventListener('change', () => {
+    F.setNet($('cc-net').checked);
+    $('cc-fiber-wrap').hidden = !$('cc-net').checked;
+    ccRender();
+  });
+
+  $('cc-manage').addEventListener('click', () => { cc.manage = !cc.manage; ccRenderFoods(); });
+
+  $('cc-add').addEventListener('click', () => {
+    const name = $('cc-name').value.trim();
+    const per = dec($('cc-per').value);
+    const serv = $('cc-serv').value === '' ? 1 : dec($('cc-serv').value);
+    const fiber = $('cc-fiber').value === '' ? 0 : dec($('cc-fiber').value);
+    if (!(per >= 0) || $('cc-per').value === '') { ccMsg('Enter the carbs per serving (from the label)', true); $('cc-per').focus(); return; }
+    if (per > 300) { ccMsg('Carbs per serving should be 300 g or less', true); return; }
+    if (!(serv > 0) || serv > 20) { ccMsg('Servings should be between 0.1 and 20', true); $('cc-serv').focus(); return; }
+    if (!(fiber >= 0) || fiber > per) { ccMsg('Fiber can\'t be more than the carbs', true); $('cc-fiber').focus(); return; }
+    const item = { name, carbs: F.r1(per), fiber: F.r1(fiber), servings: F.r1(serv) };
+    if (ccTotal() + F.itemCarbs(item, $('cc-net').checked) > 400) { ccMsg('That would make the meal more than 400 g', true); return; }
+    cc.items.push(item);
+    if (name && $('cc-remember').checked) F.save({ name, carbs: item.carbs, fiber: item.fiber });
+    ccClearForm();
+    ccMsg('Added ' + (name || 'food') + ': ' + fmtG(F.itemCarbs(item, $('cc-net').checked)));
+    ccRenderFoods();
+    ccRender();
+    $('cc-name').focus({ preventScroll: true });
+  });
+  // Enter in the food fields adds the food instead of saving the meal
+  ['cc-name', 'cc-per', 'cc-serv', 'cc-fiber'].forEach(id => $(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('cc-add').click(); }
   }));
 
   function evError(msg) { $('ev-msg').textContent = msg; $('ev-msg').classList.add('error'); }
@@ -580,7 +766,14 @@
 
   function drawChart() {
     if (range === 'last5' || !win || screens.history.hidden) return;
-    H.draw($('chart'), rangeReadings, win, allEvents, cgmOn() ? rangeCgm : [], zoomOn());
+    const cp = H.draw($('chart'), rangeReadings, win, allEvents, cgmOn() ? rangeCgm : [], zoomOn());
+    // Legend: Carbs entry when bars are drawn; Meal badge only for meals still shown as badges
+    document.querySelectorAll('.legend-carb').forEach(x => { x.hidden = !cp; });
+    if (cp) $('legend-carb-text').textContent = 'Carbs, g per ' + cp.unit + ' (' + (cp.custom ? 'scale ' : 'up to ') + cp.max + ')';
+    const inView = rangeEvents.filter(e => !(cp && e.kind === 'meal' && e.carbs > 0));
+    document.querySelectorAll('.legend-ev').forEach((x, i) => {
+      x.hidden = !inView.some(e => i === 0 ? e.kind === 'meal' : e.kind === 'activity');
+    });
   }
 
   const fmtDayOnly = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -624,7 +817,6 @@
     $('range-view').hidden = false;
     $('list-title').textContent = rangeEvents.length ? 'Readings, meals & activity, newest first' : 'All readings, newest first';
     $('list-hint').textContent = rangeEvents.length ? 'Tap anything to edit or delete it.' : 'Tap a reading to edit or delete it.';
-    document.querySelectorAll('.legend-ev').forEach(x => { x.hidden = !rangeEvents.length; });
     const srcs = new Set(rangeCgm.map(p => p.src));
     document.querySelectorAll('.legend-cgm').forEach(x => { x.hidden = !srcs.has(x.dataset.src); });
     renderStats(rangeStats);
@@ -663,7 +855,12 @@
     if (!best || bestD > 34) { tip.hidden = true; sel.setAttribute('cx', -20); return; }
     tip.innerHTML = '';
     const line = (tag, text) => { const n = document.createElement(tag); n.textContent = text; tip.appendChild(n); };
-    if (best.ev) {   // meal or activity marker
+    if (best.day) {  // a day's carb total
+      const d = best.day;
+      line('strong', d.g + ' g carbs');
+      line('span', d.n + (d.n === 1 ? ' meal' : ' meals') + ' with carbs');
+      line('span', fmtShort.format(new Date(d.t)));
+    } else if (best.ev) {   // meal or activity marker
       const e = best.ev;
       line('strong', E.summary(e));
       if (e.text) line('span', e.text);
@@ -677,7 +874,7 @@
     tip.hidden = false;
     const tw = tip.offsetWidth, th = tip.offsetHeight;
     const left = Math.min(Math.max(best.x - tw / 2, 4), el.clientWidth - tw - 4);
-    let top = best.ev ? best.y + 14 : best.y - th - 12;
+    let top = best.y < 60 ? best.y + 14 : best.y - th - 12;   // badges at the top: tip below
     if (top < 0) top = best.y + 14;
     tip.style.left = left + 'px';
     tip.style.top = top + 'px';
@@ -939,10 +1136,90 @@
     $('set-lo').inputMode = $('set-hi').inputMode = U.isMmol() ? 'decimal' : 'numeric';
     $('range-msg').textContent = '';
     $('range-msg').classList.remove('error');
+    renderCarbSettings(false);
   }
 
-  $('btn-settings').addEventListener('click', () => { renderSettings(); show('settings'); });
+  // ---------- Settings: carbs on the chart ----------
+  const CARB_VIEW_NAMES = { standard: 'Standard', combined: 'Day total with meals', strip: 'Separate strip', off: 'Off' };
+  let carbPending = null;   // 'custom' while the user is editing numbers they haven't saved yet
+
+  async function renderCarbSettings(keepFields) {
+    const st = S.get();
+    const view = st.carbView || 'standard';
+    const scale = carbPending || st.carbScale || 'auto';
+    document.querySelectorAll('[data-carb-view]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.carbView === view)));
+    document.querySelectorAll('[data-carb-scale]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.carbScale === scale)));
+    $('carb-scale-box').hidden = view === 'off';
+    $('carb-scale-custom').hidden = scale !== 'custom';
+    $('carb-scale-help').textContent = scale === 'custom'
+      ? 'Fixed top numbers keep the bars the same size from week to week, so they are easy to compare. Bars over the top get a small ▲.'
+      : 'Auto fits the biggest meal or day in view, so the tallest bar nearly reaches the top of the carb scale.';
+    if (!keepFields) {
+      $('carb-msg').textContent = '';
+      $('carb-msg').classList.remove('error');
+    }
+    // Suggest numbers from the user's own last 30 days
+    const sug = H.carbSuggest(await E.all());
+    $('btn-carb-use').hidden = !sug;
+    $('btn-carb-use').dataset.meal = sug ? sug.meal : '';
+    $('btn-carb-use').dataset.day = sug ? sug.day : '';
+    $('carb-suggest').textContent = sug
+      ? 'Suggested from your last 30 days (' + sug.n + ' meals with carbs): ' + sug.meal + ' g per meal, ' + sug.day + ' g per day.'
+      : 'Log carbs with a few meals and Sugar Log will suggest numbers that fit them. Until then, 120 g per meal and 300 g per day is a good place to start.';
+    if (!keepFields) {
+      $('set-cmeal').value = st.carbMaxMeal || (sug ? sug.meal : 120);
+      $('set-cday').value = st.carbMaxDay || (sug ? sug.day : 300);
+    }
+  }
+
+  document.querySelectorAll('[data-carb-view]').forEach(b => b.addEventListener('click', () => {
+    S.set({ carbView: b.dataset.carbView });
+    renderCarbSettings(true);
+    toast('Carbs on the chart: ' + CARB_VIEW_NAMES[b.dataset.carbView]);
+  }));
+
+  document.querySelectorAll('[data-carb-scale]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.carbScale === 'auto') {
+      carbPending = null;
+      S.set({ carbScale: 'auto' });
+      renderCarbSettings(false);
+      toast('Carb scale: Auto');
+    } else {
+      carbPending = S.get().carbScale === 'custom' ? null : 'custom';
+      renderCarbSettings(false);
+      if (carbPending) { $('carb-msg').textContent = 'Tap Save scale to use these numbers.'; $('carb-msg').classList.remove('error'); }
+    }
+  }));
+
+  ['set-cmeal', 'set-cday'].forEach(id => $(id).addEventListener('input', () => {
+    const c = $(id).value.replace(/\D/g, '').replace(/^0+/, '');
+    if (c !== $(id).value) $(id).value = c;
+  }));
+
+  $('btn-carb-use').addEventListener('click', () => {
+    $('set-cmeal').value = $('btn-carb-use').dataset.meal;
+    $('set-cday').value = $('btn-carb-use').dataset.day;
+    $('carb-msg').textContent = 'Tap Save scale to use these numbers.';
+    $('carb-msg').classList.remove('error');
+  });
+
+  function carbError(msg) { $('carb-msg').textContent = msg; $('carb-msg').classList.add('error'); }
+
+  $('btn-carb-save').addEventListener('click', () => {
+    const meal = Number($('set-cmeal').value), day = Number($('set-cday').value);
+    if (!(meal >= 20 && meal <= 400)) { carbError('Per meal should be between 20 and 400 g'); $('set-cmeal').focus(); return; }
+    if (!(day >= 50 && day <= 1500)) { carbError('Per day should be between 50 and 1500 g'); $('set-cday').focus(); return; }
+    if (day < meal) { carbError('Per day should be at least as big as per meal'); $('set-cday').focus(); return; }
+    carbPending = null;
+    S.set({ carbScale: 'custom', carbMaxMeal: meal, carbMaxDay: day });
+    renderCarbSettings(false);
+    toast('Carb scale saved: ' + meal + ' g per meal, ' + day + ' g per day');
+  });
+
+  $('btn-settings').addEventListener('click', () => { carbPending = null; renderSettings(); show('settings'); });
   $('btn-set-back').addEventListener('click', () => show('main'));
+  $('btn-open-help').addEventListener('click', () => show('help'));
+  $('btn-help-back').addEventListener('click', () => show('settings'));
 
   document.querySelectorAll('[data-set-unit]').forEach(b => {
     b.addEventListener('click', () => {
