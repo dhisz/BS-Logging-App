@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v9.2';
+  const APP_VERSION = 'v9.2.1';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;

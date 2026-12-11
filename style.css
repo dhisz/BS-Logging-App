@@ -548,17 +548,17 @@ body {
 .sw-carb { background: var(--meal); opacity: .45; border-radius: 2px; }
 
 /* Settings: carbs on the chart */
-.opt-list { display: flex; flex-direction: column; gap: 8px; }
-.opt {
+.cv-list { display: flex; flex-direction: column; gap: 8px; }
+.cv-opt {
   appearance: none; font: inherit; text-align: left; cursor: pointer; color: var(--ink);
   background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px;
   padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-height: 52px;
 }
-.opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.opt:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.opt-main { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
-.opt[aria-checked="true"] .opt-main::before { content: '✓'; color: var(--accent); }
-.opt-sub { font-size: 14px; color: var(--muted); line-height: 1.35; }
+.cv-opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.cv-opt:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.cv-main { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.cv-opt[aria-checked="true"] .cv-main::before { content: '✓'; color: var(--accent); }
+.cv-sub { font-size: 14px; color: var(--muted); line-height: 1.35; }
 .rec { font-size: 12px; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 1px 8px; }
 .card-sub { margin: 8px 0 0; font-size: 16px; }
 #carb-scale-box { display: flex; flex-direction: column; gap: 10px; }
