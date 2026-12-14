@@ -17,6 +17,7 @@
 
   const fmtDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
   const fmtWeekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+  const fmtMonthYear = new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' });
   const fmtHour = new Intl.DateTimeFormat(undefined, { hour: 'numeric' });
   const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
@@ -27,7 +28,8 @@
    * Describe a History view. range: 'today' | 7 | 30 | 60 | 90
    * start/end = which readings count; axisStart/axisEnd = the chart's time axis.
    */
-  function windowFor(range, now) {
+  /** firstT: time of the first reading or meal/activity (only used by 'record'). */
+  function windowFor(range, now, firstT) {
     now = now || Date.now();
     if (range === 'today') {
       const s = midnight(now), e = addDays(s, 1);
@@ -42,6 +44,23 @@
         ticks.push({ t: day + 12 * HOUR, label: fmtWeekday.format(new Date(day)) });
       }
       return { start: s, end: now, axisStart: s, axisEnd: e, ticks, title: 'Last 7 days', fileTag: 'last-7-days' };
+    }
+    if (range === 'record') {
+      // Whole record: from the day of the first reading or meal/activity to now
+      const first = midnight(firstT || now);
+      const span = (now - first) / DAY;
+      if (span < 7) {                                   // a few days of data: show it like 7 days
+        const w = windowFor(7, now);
+        return Object.assign(w, { title: 'All readings', fileTag: 'all-readings' });
+      }
+      const long = span > 200;                          // past ~6 months, label months with the year
+      const fmt = long ? fmtMonthYear : fmtDay;
+      const ticks = [];
+      for (let i = 0; i <= 4; i++) {
+        const t = first + (i / 4) * (now - first);
+        ticks.push({ t, label: fmt.format(new Date(t)) });
+      }
+      return { start: first, end: now, axisStart: first, axisEnd: now, ticks, title: 'All readings', fileTag: 'all-readings' };
     }
     if (range === 'all') {
       return { start: 0, end: now, axisStart: 0, axisEnd: now, ticks: [], title: 'All readings', fileTag: 'backup' };
@@ -366,8 +385,9 @@
     if (p.useDay) {
       const cls = p.useMeal ? 'c-carb-day faint' : 'c-carb-day';
       for (const d of p.days) {
-        const x0 = X(d.t), x1 = X(d.t + DAY), pad = Math.max(0.5, (x1 - x0) * 0.08);
-        const a = Math.max(m.l, x0 + pad), b = Math.min(xr, x1 - pad);
+        // Gap between days only when days are wide enough; on long records each day is ~1 px
+        const x0 = X(d.t), x1 = X(d.t + DAY), pad = x1 - x0 > 6 ? (x1 - x0) * 0.08 : 0;
+        const a = Math.max(m.l, x0 + pad), b = Math.min(xr, Math.max(x1 - pad, x0 + pad + 1));
         if (b <= a) continue;
         const y = Yc(d.g);
         out += `<rect class="${cls}" x="${a.toFixed(1)}" y="${y.toFixed(1)}" width="${(b - a).toFixed(1)}" height="${(base - y).toFixed(1)}"/>`;

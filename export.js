@@ -163,8 +163,8 @@
         const over = (x, yy) => { doc.setFillColor(...MEAL); doc.triangle(x - 3, yy - 1.5, x + 3, yy - 1.5, x, yy - 6, 'F'); };
         if (cp.useDay) {
           cp.days.forEach(d => {
-            const x0 = X(d.t), x1 = X(d.t + 86400000), pad = Math.max(0.3, (x1 - x0) * 0.08);
-            const a = Math.max(cx, x0 + pad), b = Math.min(xr, x1 - pad);
+            const x0 = X(d.t), x1 = X(d.t + 86400000), pad = x1 - x0 > 4 ? (x1 - x0) * 0.08 : 0;
+            const a = Math.max(cx, x0 + pad), b = Math.min(xr, Math.max(x1 - pad, x0 + pad + 0.7));
             if (b <= a) return;
             const yy = Yc(d.g);
             doc.setFillColor(...(cp.useMeal ? [251, 237, 229] : [246, 218, 202]));
@@ -219,13 +219,16 @@
         doc.setLineDashPattern([], 0);
       }
 
-      doc.setDrawColor(...TEAL); doc.setLineWidth(1.2);
+      // Many readings (long records): thin, light line so the dots stay readable
+      const dense = readings.length > 300;
+      if (dense) { doc.setDrawColor(160, 205, 198); doc.setLineWidth(0.35); }
+      else { doc.setDrawColor(...TEAL); doc.setLineWidth(1.2); }
       for (let i = 1; i < readings.length; i++) {
         doc.line(X(readings[i - 1].id), Y(U.num(readings[i - 1].value)), X(readings[i].id), Y(U.num(readings[i].value)));
       }
       readings.forEach(r => {
         doc.setFillColor(...(U.isOut(r.value) ? RED : TEAL));
-        doc.circle(X(r.id), Y(U.num(r.value)), readings.length > 60 ? 1.8 : 2.6, 'F');
+        doc.circle(X(r.id), Y(U.num(r.value)), dense ? 1.2 : readings.length > 60 ? 1.8 : 2.6, 'F');
       });
       // Meal (M) and activity (A) markers along the top of the chart
       const rowLast = [-99, -99];

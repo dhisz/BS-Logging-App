@@ -53,7 +53,7 @@ After you log an **After meal** reading, Sugar Log offers **Add what you ate?** 
 
 **See your history**
 - Tap **History** to see your last 5 readings.
-- Tap **Today**, **7 days**, **30 days**, **60 days** or **90 days** to see:
+- Tap **Today**, **7 days**, **30 days**, **60 days**, **90 days**, or **All readings** (everything since your first reading) to see:
   - a chart of your numbers over time, with your target range shaded (tap any dot to see its value and time)
   - your average, lowest, highest, spread, and % of readings in range
   - meals (**M**) and activity (**A**) as markers on the chart; tap one to see what it was
@@ -61,7 +61,7 @@ After you log an **After meal** reading, Sugar Log offers **Add what you ate?** 
   - everything in that period, newest first (readings outside your range show in red)
 
 **Fix or delete a reading, meal or activity**
-1. In **History**, tap it (use 30, 60 or 90 days for older ones).
+1. In **History**, tap it (use 30, 60, 90 days or All readings for older ones).
 2. Make your change and tap **Save**, or tap **Delete**.
 3. To start fresh, tap **Delete all data** at the bottom of History.
 
@@ -75,7 +75,7 @@ After you log an **After meal** reading, Sugar Log offers **Add what you ate?** 
 **Need help?** Tap the gear (Settings), then **Open instructions** for simple steps on everything.
 
 **Send your readings to your doctor or family**
-1. In History, pick Today, 7, 30, 60 or 90 days.
+1. In History, pick Today, 7, 30, 60 or 90 days, or All readings.
 2. Tap **Export PDF** (a printable report) or **Export CSV** (opens in Excel or Google Sheets).
 3. Your phone's share menu opens. Choose Mail, Messages, Files, Drive or Print.
 
@@ -86,7 +86,7 @@ After you log an **After meal** reading, Sugar Log offers **Add what you ate?** 
 Sugar Log shows a small reminder in History if you haven't backed up in a while.
 
 **See your carbs on the chart** (optional)
-When you log carbs with your meals, History shows them as orange bars behind your readings, with their own scale on the right: one bar per meal on Today and 7 days, and one bar per day's total on 30, 60 and 90 days. Tap a bar for details. In **Settings → Carbs on the chart** you can pick **Standard** (recommended), **Day total with meals**, **Separate strip** or **Off**, and keep the carb scale on **Auto** or set your own top numbers (Sugar Log suggests some from your last 30 days). The PDF report's chart follows the same settings.
+When you log carbs with your meals, History shows them as orange bars behind your readings, with their own scale on the right: one bar per meal on Today and 7 days, and one bar per day's total on 30, 60, 90 days and All readings. Tap a bar for details. In **Settings → Carbs on the chart** you can pick **Standard** (recommended), **Day total with meals**, **Separate strip** or **Off**, and keep the carb scale on **Auto** or set your own top numbers (Sugar Log suggests some from your last 30 days). The PDF report's chart follows the same settings.
 
 **Zoom in on your readings**
 Turn on **Zoom** above the chart and the side scale shrinks to fit your readings and target band, so small ups and downs are easier to see. Turn it off to go back to the standard 50–250 mg/dL view. The app remembers your choice, and the PDF report's chart follows it too (zoomed PDFs say so under the chart).

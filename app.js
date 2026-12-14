@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = 'v9.2.1';
+  const APP_VERSION = 'v9.3';
 
   const $ = id => document.getElementById(id);
   const U = window.SugarUnits;
@@ -30,6 +30,7 @@
   const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
   const fmtShort = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const fmtShortYear = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const whenText = d => fmtShort.format(d) + ' · ' + fmtTime.format(d);
 
   const pad = n => String(n).padStart(2, '0');
@@ -587,7 +588,7 @@
   $('btn-add-act').addEventListener('click', () => openEventSheet({ kind: 'activity' }));
 
   // ---------- History ----------
-  let range = 'last5';      // 'last5' | 'today' | 7 | 30 | 60 | 90
+  let range = 'last5';      // 'last5' | 'today' | 7 | 30 | 60 | 90 | 'record' (everything)
   let win = null;
   let rangeReadings = [];
   let rangeStats = null;
@@ -600,7 +601,7 @@
   const cgmOn = () => S.get().cgm === true;
   const zoomOn = () => S.get().zoom === true;   // "Zoom" switch: fit the y axis to the data
 
-  const parseRange = v => (v === 'last5' || v === 'today') ? v : Number(v);
+  const parseRange = v => (v === 'last5' || v === 'today' || v === 'record') ? v : Number(v);
 
   function renderList(items) {   // newest first
     const list = $('recent-list');
@@ -610,6 +611,7 @@
       li.className = 'empty';
       li.textContent = range === 'last5' ? 'No readings yet. Log one from the main screen, or import a CSV backup below.'
         : range === 'today' ? 'No readings today yet'
+        : range === 'record' ? 'No readings yet. Log one from the main screen, or import a CSV backup below.'
         : 'No readings in the last ' + range + ' days';
       list.appendChild(li);
       return;
@@ -691,7 +693,7 @@
     setText('st-avg', st.n ? U.show(st.mean) : '–');
     setText('st-min', st.n ? U.show(st.min.value) : '–');
     setText('st-max', st.n ? U.show(st.max.value) : '–');
-    const sub = range === 'today' ? fmtTime : fmtShort;
+    const sub = range === 'today' ? fmtTime : range === 'record' ? fmtShortYear : fmtShort;
     setText('st-min-d', st.n ? sub.format(new Date(st.min.id)) : '');
     setText('st-max-d', st.n ? sub.format(new Date(st.max.id)) : '');
     setText('st-sd', st.sd == null ? '–' : (U.isMmol() ? (st.sd / 18).toFixed(1) : Math.round(st.sd)));
@@ -806,14 +808,20 @@
       renderList(all.slice(-5).reverse());
       return;
     }
-    win = H.windowFor(range);
+    // "All readings" starts at the first reading, meal or activity (CGM doesn't count)
+    const firstT = Math.min(all.length ? all[0].id : Infinity, ...allEvents.map(e => e.id));
+    win = H.windowFor(range, undefined, isFinite(firstT) ? firstT : undefined);
     rangeReadings = H.inWindow(all, win);
     rangeEvents = H.inWindow(allEvents, win);
     rangeCgm = (cgmCount && cgmOn()) ? await CGM.range(win.axisStart, win.axisEnd) : [];
     rangeStats = H.stats(rangeReadings);          // logged readings only: CGM never counts
     $('range-caption').textContent = range === 'today'
       ? 'Today, ' + fmtShort.format(new Date())
-      : fmtShort.format(new Date(win.start)) + ' to today';
+      : range === 'record'
+        ? (rangeReadings.length || rangeEvents.length
+            ? 'Everything since ' + fmtShortYear.format(new Date(win.start)) + ' (' + Math.max(1, Math.round((Date.now() - win.start) / DAY)) + ' days)'
+            : 'No readings yet')
+        : fmtShort.format(new Date(win.start)) + ' to today';
     $('range-view').hidden = false;
     $('list-title').textContent = rangeEvents.length ? 'Readings, meals & activity, newest first' : 'All readings, newest first';
     $('list-hint').textContent = rangeEvents.length ? 'Tap anything to edit or delete it.' : 'Tap a reading to edit or delete it.';

@@ -152,6 +152,10 @@ body {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px;
 }
+/* History range picker: 4 across, "All readings" takes the last two spots */
+#screen-history .seg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#screen-history .seg-btn { font-size: 14.5px; padding: 0 2px; }
+.seg-wide { grid-column: span 2; }
 .seg-btn {
   appearance: none; border: none; background: none; color: var(--ink);
   font: inherit; font-size: 15px; font-weight: 600; min-height: 44px; border-radius: 10px; cursor: pointer;
